@@ -22,6 +22,7 @@ def fake_kit(monkeypatch, tmp_path):
 
     async def run(exe, cmd, *args, cwd, **k):
         out = args[args.index("-o") + 1]
+        assert cwd == out and not (cwd / "vo").exists()  # the kit reads the voice of the folder it runs in
         for t in args[:args.index("--scenes")]:
             Image.new("RGB", (1080, 1920)).save(out / f"{t}.png")
     monkeypatch.setattr(kit, "kit_binary", binary)

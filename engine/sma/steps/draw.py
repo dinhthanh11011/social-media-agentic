@@ -93,13 +93,13 @@ async def _second_look(ctx, scenes, script, done, drawn, schema, lines) -> None:
     home.mkdir(parents=True, exist_ok=True)
 
     async def sheet(which: list[int], name: str):
-        # Without a voice every scene lasts 4 seconds and shows all its parts.
+        # Run where no vo.json or caps.json lies around: without a voice every scene lasts 4 seconds and shows all its parts.
         some = [{"template": scenes[i]["template"], "min": 4, "data": {**scenes[i]["data"], "shapes": done[i]}} for i in which]
         p.write_json(home / "scenes.json", some)
         for f in home.glob("*.png"):
             f.unlink()
         times = [f"{4 * k + 2}s" for k in range(len(which))]
-        await kit.run(exe, "frame", *times, "--scenes", home / "scenes.json", "--brand", p.brand, "-o", home, cwd=p.root)
+        await kit.run(exe, "frame", *times, "--scenes", home / "scenes.json", "--brand", p.brand, "-o", home, cwd=home)
         tiles = []
         for t in times:
             im = Image.open(home / f"{t}.png").convert("RGB")
