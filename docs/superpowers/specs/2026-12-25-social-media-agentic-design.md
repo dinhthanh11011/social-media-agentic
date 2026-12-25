@@ -1,6 +1,6 @@
 # Social Media Agentic: thiết kế
 
-Ngày: 2026-12-25 · Trạng thái: bản nháp chờ duyệt
+Ngày: 2026-12-25 · Trạng thái: đã duyệt (2026-12-25)
 
 ## 1. Mục đích và lý do
 
@@ -299,10 +299,11 @@ social-media-agentic/
   - Kênh tiếng Việt kiếm tiền qua TikTok Shop VN affiliate: cần 1.000 follower, từ 18 tuổi, xác minh CCCD gắn chip (NFC), mã số thuế là số định danh 12 số.
   - Kênh tiếng Anh ở v1 chỉ nhắm tăng trưởng (view, follower). Cách kiếm tiền cho kênh tiếng Anh tính sau.
   - Chưa rõ một CCCD được làm affiliate cho bao nhiêu tài khoản. App theo dõi trạng thái affiliate theo từng kênh, không giả định gì.
-- **Kênh đầu tiên:** tiếng Việt, chủ đề **"Vì sao?": khoa học đời sống**. Đây là đề xuất của người thiết kế, chờ người dùng xác nhận. Lý do:
-  - make-video đã có sẵn kit và brand "Vì sao", từng chạy thật.
-  - Chủ đề không lỗi thời, hook tò mò mạnh, khán giả rộng.
-  - Dễ gắn sản phẩm (đồ gia dụng, sức khỏe, sách) khi kênh đủ điều kiện affiliate.
+- **Kênh đầu tiên (người dùng chốt 2026-12-25):** **tiếng Anh**, chủ đề **"Why?": khoa học đời sống**.
+  - Dựa trên kit và brand "Vì sao" của make-video, đổi tên, nhận diện và ngôn ngữ sang tiếng Anh.
+  - Mục tiêu v1 của kênh này là tăng trưởng: view, tim, follower thật, video viral. Chưa gắn affiliate, vì người dùng ở VN và TikTok Shop Mỹ yêu cầu cư trú tại Mỹ.
+  - Kênh tiếng Việt (có affiliate TikTok Shop VN) làm ở giai đoạn 6.
+  - Giọng mặc định: edge-tts `en-US-AndrewNeural` / `en-US-AvaNeural`. Căn phụ đề bằng mốc thời gian từng từ của edge-tts, hoặc MMS_FA. Research dùng Creative Center với `country=US`.
 - **Giọng đọc:** chưa có Gemini key, nên mặc định dùng `edge` TTS (edge-tts, miễn phí, giọng vi-VN-HoaiMyNeural / NamMinhNeural).
   - edge-tts trả về mốc thời gian từng từ, nên có thể dùng luôn cho phụ đề và chỉ chạy MMS_FA khi cần.
   - Có Gemini key thì đổi `tts_provider` sang gemini.
