@@ -68,6 +68,14 @@ Steps or parts, said one after another. Give each item its own caption chunk.
 {"template": "list_3", "data": {"title": "How the salt gets trapped", "items": ["Rivers bring in dissolved minerals", "The sun evaporates only the water", "The salt stays behind, year after year"]}}
 ```
 
+## drawing
+
+An illustration made for this one scene, with moving parts: how something works, what happens where nobody can see it. The strongest way to explain. You write `title` and say in `art` what to draw; an illustrator adds the shapes.
+
+```json
+{"template": "drawing", "data": {"title": "Rivers carry the salt down"}}
+```
+
 ## image_caption
 
 The real thing is more convincing than words: places, animals, objects, people. Full screen.

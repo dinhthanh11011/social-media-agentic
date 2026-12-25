@@ -18,6 +18,8 @@ if ! command -v cargo >/dev/null; then curl --proto '=https' --tlsv1.2 -sSf http
 command -v cargo >/dev/null && row "rust" "✔ $(rustc --version | cut -d' ' -f2)" || row "rust" "✘"
 command -v claude >/dev/null && row "claude CLI" "✔" || row "claude CLI" "✘ (install Claude Code and log in)"
 (cd "$ROOT/engine" && uv sync -q) && row "engine deps" "✔" || row "engine deps" "✘"
+V="$HOME/Library/Application Support/SocialAgentic/voices"
+{ [ -f "$V/ready-kokoro" ] || [ -f "$V/ready-vieneu" ]; } && row "local voices" "✔" || row "local voices" "– (optional, about 5 GB: scripts/install-voices.sh)"
 
 printf '\n%-14s %s\n' "component" "status"
 for r in "${ROWS[@]}"; do printf '%-14s %s\n' "${r%%|*}" "${r#*|}"; done

@@ -1,6 +1,6 @@
 //! `scenes.json`: which template draws each scene and with what text.
 use crate::templates::{
-    big_number::BigNumber, compare_2::Compare2, end_card::EndCard, fact_card::FactCard, hook_title::HookTitle, image_caption::ImageCaption,
+    big_number::BigNumber, compare_2::Compare2, drawing::Drawing, end_card::EndCard, fact_card::FactCard, hook_title::HookTitle, image_caption::ImageCaption,
     list_3::List3, myth_fact::MythFact, quote::Quote, timeline::Timeline,
 };
 use serde::Deserialize;
@@ -28,6 +28,7 @@ pub enum Data {
     Quote(Quote),
     MythFact(MythFact),
     EndCard(EndCard),
+    Drawing(Drawing),
     /// Drawn by `templates/custom.rs`, which a bespoke run rewrites.
     Custom(HookTitle),
 }
@@ -111,6 +112,7 @@ fn data(template: &str, v: Value) -> Result<Data, String> {
         "quote" => Data::Quote(get(v)?),
         "myth_fact" => Data::MythFact(get(v)?),
         "end_card" => Data::EndCard(get(v)?),
+        "drawing" => Data::Drawing(get(v)?),
         "custom" => Data::Custom(get(v)?),
         _ => return Err("unknown template".into()),
     })
@@ -155,7 +157,7 @@ mod tests {
         for lang in ["en", "vi"] {
             let p = format!("{}/fixtures/{lang}/scenes.json", env!("CARGO_MANIFEST_DIR"));
             let defs = parse(&std::fs::read_to_string(p).unwrap()).unwrap();
-            assert_eq!(defs.len(), 10);
+            assert_eq!(defs.len(), 11);
             assert!(matches!(defs[0].data, Data::HookTitle(_)));
             assert!(defs.iter().any(|d| d.image.is_some()));
         }

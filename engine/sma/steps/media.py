@@ -14,6 +14,7 @@ from ..video.captions import WordTime, build_caps
 from ..workflow.errors import StepFailed
 from ..workflow.steps import StepContext, step_type
 from .common import channel_vars, project
+from .draw import illustrate
 
 NUDGE = 0.08  # a voice this much faster or slower still sounds natural
 
@@ -74,10 +75,16 @@ def _cut(text: str, limit: int) -> str:
     return text[:limit - 1].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
 
 
-def kit_scene(scene: dict, pic: tuple[str, str] | None, handle: str) -> dict:
-    """A storyboard scene as scene-kit reads it. Without its picture an `image_caption` becomes a `fact_card`."""
-    s = {k: v for k, v in scene.items() if k not in ("image_query", "plan_b")}
+def kit_scene(scene: dict, pic: tuple[str, str] | None, handle: str, shapes: list | None = None) -> dict:
+    """A storyboard scene as scene-kit reads it. Without its picture an `image_caption` or `drawing` becomes a `fact_card`."""
+    s = {k: v for k, v in scene.items() if k not in ("image_query", "plan_b", "art")}
     s["data"] = dict(s["data"])
+    if shapes and s["template"] in ("drawing", "hook_title"):
+        s["data"]["shapes"] = shapes
+        if s["template"] == "drawing":
+            return s  # a photo behind a drawing only disturbs it
+    elif s["template"] == "drawing":
+        s |= {"template": "fact_card", "data": scene["plan_b"]}
     if s["template"] == "image_caption":
         if pic:
             s["data"] |= {"image": pic[0], "credit": _cut(f"Photo: {pic[1]}", 90) if pic[1] else ""}
@@ -98,7 +105,25 @@ async def visuals(ctx: StepContext) -> dict:
         old.unlink()
     said = [" ".join(x.get("show") or x["say"] for x in s["lines"]) for s in script["scenes"]]
     wanted = {i: s["image_query"] for i, s in enumerate(scenes) if s.get("image_query")} if source != "none" else {}
+    wanted = {i: q for i, q in wanted.items() if not scenes[i].get("art")}
     pics: dict[int, tuple[str, str]] = {}
+    drawing = asyncio.create_task(illustrate(ctx, scenes, script))
+    try:
+        await _photos(ctx, source, wanted, scenes, said, pics)
+        shapes = await drawing
+    finally:
+        drawing.cancel()
+    handle = channel_vars(ctx)["handle"]
+    p.write_json(p.scenes, [kit_scene(s, pics.get(i), handle, shapes.get(i)) for i, s in enumerate(scenes)])
+    for name, _ in pics.values():
+        await ctx.artifact(p.images_dir / name, "image", name)
+    missing = len(wanted) - len(pics)
+    await ctx.log(f"{len(shapes)} drawings, {len(pics)} photos, {missing} scenes without one")
+    return {"images": len(pics), "drawings": len(shapes), "fallbacks": missing, "credits": sorted({c for _, c in pics.values() if c})}
+
+
+async def _photos(ctx, source, wanted, scenes, said, pics) -> None:
+    p = project(ctx)
     async with stock.client() as http:
         if source in ("stock", "both"):
             await _stock_round(ctx, http, wanted, scenes, said, pics)
@@ -114,13 +139,6 @@ async def visuals(ctx: StepContext) -> dict:
                         await ctx.cost("gemini", gemini_image.USD_PER_IMAGE, 1)
                 except (httpx.HTTPError, OSError, ValueError) as e:
                     await ctx.log(f"scene {i}: no generated picture: {type(e).__name__} {str(e)[:150]}")
-    handle = channel_vars(ctx)["handle"]
-    p.write_json(p.scenes, [kit_scene(s, pics.get(i), handle) for i, s in enumerate(scenes)])
-    for name, _ in pics.values():
-        await ctx.artifact(p.images_dir / name, "image", name)
-    missing = len(wanted) - len(pics)
-    await ctx.log(f"{len(pics)} pictures, {missing} scenes without one")
-    return {"images": len(pics), "fallbacks": missing, "credits": sorted({c for _, c in pics.values() if c})}
 
 
 async def _stock_round(ctx, http, wanted, scenes, said, pics, final=False) -> None:

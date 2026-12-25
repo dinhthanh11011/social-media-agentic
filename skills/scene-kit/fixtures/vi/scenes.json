@@ -81,6 +81,109 @@
   }
  },
  {
+  "template": "drawing",
+  "chap": [
+   "02",
+   "Bí quyết"
+  ],
+  "crit": false,
+  "data": {
+   "title": "Sông mang muối từ núi đá xuống biển",
+   "shapes": [
+    {
+     "kind": "rect",
+     "w": 1000,
+     "h": 860,
+     "fill": "#16345c",
+     "fill2": "#6fa0c4"
+    },
+    {
+     "kind": "circle",
+     "x": 800,
+     "y": 170,
+     "r": 75,
+     "fill": "#ffe9a8",
+     "glow": true,
+     "move": {
+      "kind": "pulse",
+      "cx": 800,
+      "cy": 170
+     }
+    },
+    {
+     "kind": "path",
+     "d": "M0 860 V420 Q150 260 330 430 T620 620 V860 Z",
+     "fill": "#8a7b6c",
+     "fill2": "#4d443c"
+    },
+    {
+     "kind": "path",
+     "d": "M260 380 C360 470 420 560 640 640",
+     "stroke": "acc",
+     "width": 34
+    },
+    {
+     "kind": "path",
+     "d": "M260 380 C360 470 420 560 640 640",
+     "stroke": "white",
+     "width": 7,
+     "opacity": 0.8,
+     "move": {
+      "kind": "flow",
+      "seconds": 2
+     }
+    },
+    {
+     "kind": "rect",
+     "x": 560,
+     "y": 630,
+     "w": 440,
+     "h": 230,
+     "fill": "acc",
+     "fill2": "#123a63"
+    },
+    {
+     "kind": "group",
+     "x": 690,
+     "y": 720,
+     "at": 0,
+     "move": {
+      "kind": "float",
+      "dy": 8
+     },
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 0,
+       "w": 34,
+       "h": 34,
+       "r": 6,
+       "fill": "white"
+      },
+      {
+       "kind": "rect",
+       "x": 110,
+       "y": 50,
+       "w": 28,
+       "h": 28,
+       "r": 6,
+       "fill": "white"
+      }
+     ]
+    },
+    {
+     "kind": "label",
+     "x": 830,
+     "y": 600,
+     "text": "35 g",
+     "fill": "white",
+     "size": 60
+    }
+   ]
+  }
+ },
+ {
   "template": "list_3",
   "chap": [
    "02",

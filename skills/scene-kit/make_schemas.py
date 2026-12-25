@@ -5,15 +5,27 @@ def obj(p,req,desc=None): return {"type":"object","additionalProperties":False,"
 ICONS=["none","bolt","atom","leaf","globe","brain","clock","heart","drop","eye","moon","sun","flame","snow","thermometer","flask","house","paw","cup","ear","wave","tree","phone","star"]
 icon={"type":"string","enum":ICONS,"description":"Line icon that fits the subject; none = the channel logo (hook) or no icon."}
 side=lambda w: obj({"title":s(f"What the {w} side is",28),"value":s("The one figure or word to compare",14),"note":opt("Small print under it",48)},["title","value"])
+COLOR={"type":"string","pattern":"^(acc|acc_l|acc2|crit|crit_l|bg|white|soft|dim|#[0-9a-fA-F]{6})$"}
+def num(d=None,**k): return {"type":"number","minimum":-2000,"maximum":2000,**({"description":d} if d else {}),**k}
+MOVE=obj({"kind":{"enum":["float","slide","travel","spin","pulse","flow"]},"dx":num(),"dy":num(),"cx":num(),"cy":num(),
+  "seconds":num(minimum=0.3,maximum=30),"delay":num(minimum=0,maximum=20)},["kind"])
+def shape(kinds,**more): return obj({"kind":{"enum":kinds},"d":{"type":"string","maxLength":1500,"pattern":"^[MmLlHhVvCcSsQqTtAaZz0-9eE,. +-]*$"},
+  "x":num(),"y":num(),"w":num(minimum=0),"h":num(minimum=0),"r":num(minimum=0),"text":{"type":"string","maxLength":24},"size":num(minimum=30,maximum=200),
+  "fill":COLOR,"fill2":COLOR,"stroke":COLOR,"width":num(minimum=1,maximum=80),"opacity":num(minimum=0,maximum=1),"glow":{"type":"boolean"},
+  "at":{"type":"integer","minimum":0,"maximum":12},"move":MOVE,**more},["kind"])
+BASIC=["path","circle","ellipse","rect","label"]
+SHAPES={"type":"array","minItems":3,"maxItems":45,"description":"The picture, see drawing.rs",
+  "items":shape(BASIC+["group"],shapes={"type":"array","minItems":1,"maxItems":30,"items":shape(BASIC)})}
 T={
 "hook_title":obj({"pill":opt("Small topic label",28),"line1":s("Start of the question",34),"keyword":s("The word that carries the question, in huge letters",14),
   "sub_runs":{"type":"array","maxItems":4,"description":"Teaser line as coloured runs; at most 46 characters in all","items":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"string"},{"enum":["acc","crit","fg"]}]}},
-  "chips":{"type":"array","maxItems":2,"description":"Up to two [big, small] facts","items":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"string","maxLength":10},{"type":"string","maxLength":22}]}},"icon":icon},["line1","keyword"]),
+  "chips":{"type":"array","maxItems":2,"description":"Up to two [big, small] facts","items":{"type":"array","minItems":2,"maxItems":2,"prefixItems":[{"type":"string","maxLength":10},{"type":"string","maxLength":22}]}},"icon":icon,"shapes":SHAPES},["line1","keyword"]),
 "big_number":obj({"value":{"type":"number","description":"At most 4 significant digits; put the scale in `unit` (4 + \"billion tonnes a year\", not 4000000000)","minimum":-99999,"maximum":99999},
   "decimals":{"type":"integer","minimum":0,"maximum":3},"unit":opt("Unit with its scale",30),"label":s("What is counted",52),"note":opt("A comparison people can picture",80)},["value","label"]),
 "fact_card":obj({"kicker":opt("Small line above the title",30),"title":s("The idea in a few words",44),"body":s("One short sentence that explains it",110),"icon":icon},["title","body"]),
 "compare_2":obj({"left":side("left"),"right":side("right"),"verdict":opt("What the difference means",48)},["left","right"]),
 "list_3":obj({"title":s("What the list is about",40),"items":{"type":"array","minItems":2,"maxItems":4,"items":s("One point",56)}},["title","items"]),
+"drawing":obj({"title":s("What the picture shows, as a statement",44),"shapes":SHAPES},["title","shapes"]),
 "image_caption":obj({"image":s("File name in images/"),"caption":s("What the viewer should notice",64),"credit":opt("Photo credit",90)},["image","caption"]),
 "timeline":obj({"title":s("What happened over time",40),"points":{"type":"array","minItems":3,"maxItems":5,"items":obj({"year":s("When",18),"text":s("What happened",48)},["year","text"])}},["title","points"]),
 "quote":obj({"text":s("A real, sourced quote",130),"author":s("Who said it",44)},["text","author"]),
@@ -29,6 +41,7 @@ WHEN={
 "compare_2":"Two things differ and the difference is the point.",
 "list_3":"Steps or parts, said one after another. Give each item its own caption chunk.",
 "image_caption":"The real thing is more convincing than words: places, animals, objects, people. Full screen.",
+"drawing":"An illustration made for this one scene, with moving parts: how something works, what happens where nobody can see it. The strongest way to explain. You write `title` and say in `art` what to draw; an illustrator adds the shapes.",
 "timeline":"Three to five moments in order.",
 "quote":"Only a real quote with a source in the facts. Never invent one.",
 "myth_fact":"Viewers believe something false. The myth is crossed out when the fact appears.",
@@ -65,5 +78,5 @@ Rules that keep a video watchable:
 - Icons: """+", ".join(f"`{i}`" for i in ICONS)+""".
 """]
 for k in T:
-    md.append(f"## {k}\n\n{WHEN[k]}\n\n```json\n{json.dumps({'template':k,'data':ex[k]['data']},ensure_ascii=False)}\n```\n")
+    md.append(f"## {k}\n\n{WHEN[k]}\n\n```json\n{json.dumps({'template':k,'data':{a:b for a,b in ex[k]['data'].items() if a!='shapes'}},ensure_ascii=False)}\n```\n")
 open("TEMPLATES.md","w").write("\n".join(md))

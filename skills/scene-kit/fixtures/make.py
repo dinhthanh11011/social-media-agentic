@@ -7,6 +7,17 @@ import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).parent
+SEA = [
+    {"kind": "rect", "w": 1000, "h": 860, "fill": "#16345c", "fill2": "#6fa0c4"},
+    {"kind": "circle", "x": 800, "y": 170, "r": 75, "fill": "#ffe9a8", "glow": True, "move": {"kind": "pulse", "cx": 800, "cy": 170}},
+    {"kind": "path", "d": "M0 860 V420 Q150 260 330 430 T620 620 V860 Z", "fill": "#8a7b6c", "fill2": "#4d443c"},
+    {"kind": "path", "d": "M260 380 C360 470 420 560 640 640", "stroke": "acc", "width": 34},
+    {"kind": "path", "d": "M260 380 C360 470 420 560 640 640", "stroke": "white", "width": 7, "opacity": 0.8, "move": {"kind": "flow", "seconds": 2}},
+    {"kind": "rect", "x": 560, "y": 630, "w": 440, "h": 230, "fill": "acc", "fill2": "#123a63"},
+    {"kind": "group", "x": 690, "y": 720, "at": 0, "move": {"kind": "float", "dy": 8}, "shapes": [
+        {"kind": "rect", "x": 0, "y": 0, "w": 34, "h": 34, "r": 6, "fill": "white"}, {"kind": "rect", "x": 110, "y": 50, "w": 28, "h": 28, "r": 6, "fill": "white"}]},
+    {"kind": "label", "x": 830, "y": 600, "text": "35 g", "fill": "white", "size": 60}]
+
 T = {
     "en": dict(
         brand={"name": "Why?", "lang": "en", "logo": {"text": "?"}, "watermark": True},
@@ -21,6 +32,7 @@ T = {
             ("compare_2", ["02", "The trick"], {"left": {"title": "River water", "value": "0.1 g", "note": "of salt in every litre"},
                                                 "right": {"title": "Sea water", "value": "35 g", "note": "of salt in every litre"},
                                                 "verdict": "The sea is 350 times saltier"}),
+            ("drawing", ["02", "The trick"], {"title": "Rivers carry the salt down", "shapes": SEA}),
             ("list_3", ["02", "The trick"], {"title": "How the salt gets trapped", "items": ["Rivers bring in dissolved minerals",
                                              "The sun evaporates only the water", "The salt stays behind, year after year"]}),
             ("image_caption", ["03", "The proof"], {"image": "test.png", "caption": "Salt flats are what an old sea leaves behind",
@@ -46,6 +58,7 @@ T = {
             ("compare_2", ["02", "Bí quyết"], {"left": {"title": "Nước sông", "value": "0,1 g", "note": "muối trong mỗi lít nước"},
                                                "right": {"title": "Nước biển", "value": "35 g", "note": "muối trong mỗi lít nước"},
                                                "verdict": "Nước biển mặn hơn gấp 350 lần"}),
+            ("drawing", ["02", "Bí quyết"], {"title": "Sông mang muối từ núi đá xuống biển", "shapes": SEA}),
             ("list_3", ["02", "Bí quyết"], {"title": "Muối bị giữ lại như thế nào?", "items": ["Sông mang khoáng chất hòa tan ra biển",
                                             "Mặt trời chỉ làm bốc hơi phần nước", "Muối ở lại, tích tụ qua hàng triệu năm",
                                             "Đáy biển phun thêm khoáng chất từ các miệng núi lửa ngầm"]}),

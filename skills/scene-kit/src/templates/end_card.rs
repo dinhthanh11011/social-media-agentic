@@ -20,9 +20,9 @@ pub fn draw<'a>(d: &EndCard, at: &At) -> Svgr<'a> {
     let t = at.t;
     let name = B.name;
     let ns = fit(name, W, 100.0, 900);
-    let cta = Block::new(&d.cta, 600.0, 110.0, 46.0, 900);
-    let hint = Block::new(&d.next_hint, W - 80.0, 120.0, 36.0, 600);
-    let hs = fit(&d.handle, W, 32.0, 600);
+    let cta = Block::new(&d.cta, 640.0, 130.0, 54.0, 900);
+    let hint = Block::new(&d.next_hint, W - 40.0, 130.0, 46.0, 700);
+    let hs = fit(&d.handle, W, 42.0, 700);
     let beat = 1.0 + 0.025 * (t * 4.0).sin() * prog(t, 1.2, 0.5);
     let rot = format!("rotate({:.2} 450 390)", (1.0 - out3(t / 0.8)) * -12.0);
     let bw = cta.lines.iter().map(|l| tw(l, INTER, cta.size, 900)).fold(0.0, f32::max) + 110.0;
@@ -39,8 +39,8 @@ pub fn draw<'a>(d: &EndCard, at: &At) -> Svgr<'a> {
                 <rect x={450.0 - bw / 2.0} y={by} width={bw} height={bh} rx={(bh / 2.0).min(56.0)} fill="url(#g-acc2)" />
                 {cta.draw(450.0, by + 28.0, "#05070b", "middle", 9.0, 0.0)}
             </g>))}
-            {fade(t, 0.6, 0.4, text(450.0, by + bh + 60.0, hs, 600, DIM, "middle", d.handle.clone()))}
-            {hint.draw(450.0, (by + bh + 110.0).max(920.0), B.crit_l, "middle", t, at.cue(1, 2).max(0.8))}
+            {fade(t, 0.6, 0.4, text(450.0, by + bh + 60.0, hs, 700, SOFT, "middle", d.handle.clone()))}
+            {hint.draw(450.0, (by + bh + 110.0).max(930.0), B.crit_l, "middle", t, at.cue(1, 2).max(0.8))}
         </g>
     )
 }

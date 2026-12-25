@@ -17,7 +17,16 @@ from sma.steps.common import project
 from sma.video.captions import WordTime
 from sma.workflow.errors import StepFailed
 
-from .test_writing import BOARD, INPUTS, SCRIPT
+from .test_writing import BOARD, INPUTS, PIC, SCRIPT
+
+PHOTOS = {"scenes": [PIC if s["template"] == "drawing" and i > 1 else s for i, s in enumerate(BOARD["scenes"])]}
+
+
+@pytest.fixture(autouse=True)
+def no_drawings(monkeypatch):
+    async def none(*a):
+        return {}
+    monkeypatch.setattr(media, "illustrate", none)
 
 
 class FakeTTS:
@@ -106,9 +115,9 @@ async def test_visuals_uses_the_pictures_the_agent_chose(make_ctx, agent, web):
                      {"picks": [{"scene": 2, "choice": 1, "focus_x": 0.8}, {"scene": 3, "choice": 0},
                                 {"scene": 4, "choice": None, "better_query": "sea"}, {"scene": 5, "choice": None}, {"scene": 6, "choice": None}]},
                      {"picks": [{"scene": 4, "choice": 0}]}]
-    ctx = make_ctx("visuals", {**INPUTS, "storyboard": BOARD})
+    ctx = make_ctx("visuals", {**INPUTS, "storyboard": PHOTOS})
     out = await media.visuals(ctx)
-    assert out == {"images": 3, "fallbacks": 2, "credits": ["Ann / CC BY 4.0"]}
+    assert out == {"images": 3, "drawings": 0, "fallbacks": 2, "credits": ["Ann / CC BY 4.0"]}
     p = project(ctx)
     scenes = p.read_json(p.scenes)
     assert scenes[2]["data"]["image"] == "s02.jpg" and scenes[2]["data"]["credit"] == "Photo: Ann / CC BY 4.0"
@@ -121,7 +130,7 @@ async def test_visuals_uses_the_pictures_the_agent_chose(make_ctx, agent, web):
 async def test_visuals_without_any_source_still_makes_a_video(make_ctx, agent):
     cfg = AppConfig()
     cfg.video.visual_sources = "none"
-    ctx = make_ctx("visuals", {**INPUTS, "storyboard": BOARD}, cfg)
+    ctx = make_ctx("visuals", {**INPUTS, "storyboard": PHOTOS}, cfg)
     await media.visuals(ctx)
     p = project(ctx)
     assert not agent.calls and all(s["template"] != "image_caption" for s in p.read_json(p.scenes))

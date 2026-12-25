@@ -18,11 +18,14 @@ INPUTS = {"topic_pick": TOPIC, "research_facts": FACTS, "script": SCRIPT}
 FACT = {"template": "fact_card", "chap": ["01", "Cause"], "data": {"title": "Rain", "icon": "drop", "body": "It dissolves rock"}}
 PIC = {"template": "image_caption", "chap": ["01", "Cause"], "image_query": "salt flat", "data": {"image": "auto", "caption": "Salt"},
        "plan_b": {"title": "Salt stays", "body": "Only water leaves."}}
+DRAW = {"template": "drawing", "chap": ["01", "Cause"], "data": {"title": "Rain eats rock"}, "plan_b": {"title": "Rain", "body": "It eats rock."},
+        "art": "A grey rock in the rain, blue drops fall on it and white grains wash off."}
 BOARD = {"scenes": [
-    {"template": "hook_title", "chap": None, "data": {"line1": "Why is the sea", "keyword": "SALTY?"}},
-    FACT, PIC, {**FACT, "image_query": "rain on rock"}, PIC,
+    {"template": "hook_title", "chap": None, "data": {"line1": "Why is the sea", "keyword": "SALTY?"},
+     "art": "A wave with a salt shaker floating on it."},
+    DRAW, PIC, {**FACT, "image_query": "rain on rock"}, DRAW,
     {"template": "myth_fact", "chap": ["02", "Myth"], "data": {"myth": "a", "fact": "b"}, "image_query": "river"},
-    PIC, {**FACT, "cues": [0, 2]},
+    DRAW, {**FACT, "cues": [0, 2]},
     {"template": "end_card", "chap": None, "data": {"cta": "Follow"}}]}
 
 
@@ -32,7 +35,7 @@ def test_the_fixtures_are_valid():
 
 
 def problems(board, pictures=True):
-    return writing.storyboard_problems(board, SCRIPT, writing.kit_schemas(), pictures)
+    return writing.storyboard_problems(board, SCRIPT, writing.board_schemas(), pictures)
 
 
 async def test_script_is_drafted_edited_and_written_as_chunks(make_ctx, agent, conn):
@@ -87,7 +90,9 @@ def test_storyboard_count_must_match_script():
 
 
 @pytest.mark.parametrize("change, words", [
-    (lambda s: s[1]["data"].pop("body"), "body"),
+    (lambda s: s[3]["data"].pop("body"), "body"),
+    (lambda s: s[1].pop("art"), "needs `art`"),
+    (lambda s: s[4].update(FACT), "drawings"),
     (lambda s: s[7].update(cues=[9]), "cues"),
     (lambda s: s[2].pop("image_query"), "image_query"),
     (lambda s: s[3].update(template="image_caption", data=s[2]["data"]), "both use"),

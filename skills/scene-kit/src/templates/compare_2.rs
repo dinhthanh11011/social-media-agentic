@@ -24,9 +24,9 @@ pub struct Compare2 {
 fn side<'a>(s: &Side, x: f32, y: f32, w: f32, h: f32, right: bool, t: f32, a: f32) -> Svgr<'a> {
     let (c, light, id) = if right { (B.crit, B.crit_l, "cmp-r") } else { (B.acc, B.acc_l, "cmp-l") };
     let cx = x + w / 2.0;
-    let title = Block::new(&s.title, w - 48.0, 120.0, 40.0, 800);
-    let value = Block::new(&s.value, w - 48.0, 210.0, 92.0, 900);
-    let note = Block::new(&s.note, w - 56.0, 150.0, 29.0, 500);
+    let title = Block::new(&s.title, w - 48.0, 120.0, 48.0, 800);
+    let value = Block::new(&s.value, w - 40.0, 210.0, 112.0, 900);
+    let note = Block::new(&s.note, w - 40.0, 156.0, 38.0, 600);
     let vy = y + 170.0 + (220.0 - value.height()) / 2.0;
     pop(t, a, cx, y + h / 2.0, fframes::svgr!(
         <g>

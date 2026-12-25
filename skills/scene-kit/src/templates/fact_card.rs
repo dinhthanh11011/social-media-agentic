@@ -20,8 +20,8 @@ pub fn draw<'a>(d: &FactCard, at: &At) -> Svgr<'a> {
         return wide(d, at);
     }
     let t = at.t;
-    let title = Block::new(&d.title, W, 250.0, 72.0, 900);
-    let body = Block::new(&d.body, W - 104.0, 230.0, 42.0, 600);
+    let title = Block::new(&d.title, W, 270.0, 84.0, 900);
+    let body = Block::new(&d.body, W - 80.0, 300.0, 52.0, 700);
     let icon_h = if d.icon == Icon::None { 0.0 } else { 280.0 };
     let kick_h = if d.kicker.is_empty() { 0.0 } else { 54.0 };
     let card_h = body.height() + 84.0;
@@ -43,7 +43,7 @@ pub fn draw<'a>(d: &FactCard, at: &At) -> Svgr<'a> {
     y += title.height() + 44.0;
     let a = at.cue(1, 2).max(0.5);
     out.push(pop(t, a, 450.0, y + card_h / 2.0, fframes::svgr!(
-        <g>{card("fact", X, y, W, card_h, t, Some(false))}{body.draw(450.0, y + 42.0, SOFT, "middle", t, a)}</g>
+        <g>{card("fact", X, y, W, card_h, t, Some(false))}{body.draw(450.0, y + 42.0, FG, "middle", t, a)}</g>
     )));
     fframes::svgr!(<g>{out}</g>)
 }
@@ -53,7 +53,7 @@ fn wide<'a>(d: &FactCard, at: &At) -> Svgr<'a> {
     let has = d.icon != Icon::None;
     let (x, w) = if has { (560.0, 920.0) } else { (220.0, 1160.0) };
     let title = Block::new(&d.title, w, 210.0, 84.0, 900);
-    let body = Block::new(&d.body, w - 88.0, 170.0, 44.0, 600);
+    let body = Block::new(&d.body, w - 88.0, 190.0, 50.0, 700);
     let kick_h = if d.kicker.is_empty() { 0.0 } else { 54.0 };
     let card_h = body.height() + 72.0;
     let mut y = wide_center(WTOP, kick_h + title.height() + 36.0 + card_h);

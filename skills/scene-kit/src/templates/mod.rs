@@ -4,6 +4,7 @@
 pub mod big_number;
 pub mod compare_2;
 pub mod custom;
+pub mod drawing;
 pub mod end_card;
 pub mod fact_card;
 pub mod hook_title;
@@ -175,6 +176,7 @@ pub fn draw<'a>(d: &Data, at: &At) -> Svgr<'a> {
         Data::Quote(d) => quote::draw(d, at),
         Data::MythFact(d) => myth_fact::draw(d, at),
         Data::EndCard(d) => end_card::draw(d, at),
+        Data::Drawing(d) => drawing::draw(d, at),
         Data::Custom(d) => custom::draw(d, at),
     }
 }

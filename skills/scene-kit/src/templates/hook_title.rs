@@ -1,4 +1,5 @@
 //! The opening: question, huge keyword, a teaser line and up to two number chips. Complete at t = 0: frame 0 is the cover.
+use super::drawing::{COVER_H, CW, canvas};
 use super::icons::{Icon, medallion};
 use super::*;
 use crate::brand::{B, rgba};
@@ -19,6 +20,9 @@ pub struct HookTitle {
     pub chips: Vec<(String, String)>,
     #[serde(default)]
     pub icon: Icon,
+    /// The picture of the cover, on a 1000 x 560 canvas (see drawing.rs). It takes the place of the icon.
+    #[serde(default)]
+    pub shapes: Vec<super::drawing::Shape>,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy)]
@@ -114,6 +118,12 @@ pub fn draw<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
         out.push(op(0.6 + 0.4 * prog(t, at.cue(1, 2), 0.5), rich(450.0, y + size, size, 600, "middle", &runs)));
         y += size + 30.0;
     }
+    if !d.shapes.is_empty() {
+        let bottom = if d.chips.is_empty() { 1100.0 } else { 1015.0 };
+        let k = ((bottom - y) / COVER_H).min(0.86);
+        let top = y + (bottom - y - COVER_H * k) / 2.0;
+        out.push(canvas(&d.shapes, at, 450.0 - CW * k / 2.0, top, k, COVER_H, false));
+    }
     let art = (y + 1000.0) / 2.0;
     let k = ((1000.0 - y) / 330.0).clamp(0.45, 1.0);
     let shrink = format!("translate({:.2} {:.2}) scale({k:.3})", 450.0 * (1.0 - k), art * (1.0 - k));
@@ -122,7 +132,9 @@ pub fn draw<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
     } else {
         medallion(d.icon, 450.0, art, 92.0, t)
     };
-    out.push(fframes::svgr!(<g transform={shrink}>{orbit(450.0, art, t)}{center}</g>));
+    if d.shapes.is_empty() {
+        out.push(fframes::svgr!(<g transform={shrink}>{orbit(450.0, art, t)}{center}</g>));
+    }
     if !d.chips.is_empty() {
         let width = |k: f32| d.chips.iter().take(2).map(|(a, b)| chip(0.0, 0.0, a, b, true, k).1).sum::<f32>() + 18.0 * (d.chips.len().min(2) - 1) as f32;
         let k = (W / width(1.0)).min(1.4);
@@ -138,7 +150,7 @@ pub fn draw<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
 
 fn wide<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
     let t = at.t;
-    let w = 900.0;
+    let w = if d.shapes.is_empty() { 900.0 } else { 690.0 };
     let l1 = Block::new(&d.line1, w, 190.0, 92.0, 900);
     let kw = Block::new(&d.keyword, w, 230.0, 190.0, 900);
     let whole: String = d.sub_runs.iter().map(|r| r.0.as_str()).collect();
@@ -161,7 +173,10 @@ fn wide<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
     let sy = ky + kw.height() + 6.0 + size;
     let runs: Vec<(&str, &str)> = d.sub_runs.iter().map(|(s, c)| (s.as_str(), c.color())).collect();
     let (ax, ay) = (1255.0, if d.chips.is_empty() { 415.0 } else { 370.0 });
-    let art = if d.icon == Icon::None { crate::chrome::logo(ax - 95.0, ay - 95.0, 190.0) } else { medallion(d.icon, ax, ay, 118.0, t) };
+    let art = if !d.shapes.is_empty() {
+        let k = 0.68;
+        canvas(&d.shapes, at, 1500.0 - CW * k, 415.0 - COVER_H * k / 2.0 - if d.chips.is_empty() { 0.0 } else { 45.0 }, k, COVER_H, false)
+    } else if d.icon == Icon::None { crate::chrome::logo(ax - 95.0, ay - 95.0, 190.0) } else { medallion(d.icon, ax, ay, 118.0, t) };
     let n = d.chips.len().min(2);
     let width: f32 = d.chips.iter().take(2).map(|(a, b)| chip(0.0, 0.0, a, b, true, 1.0).1).sum::<f32>() + 18.0 * n.saturating_sub(1) as f32;
     let k = (440.0 / width.max(1.0)).min(1.0);
@@ -184,7 +199,7 @@ fn wide<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
             <g filter="url(#f-shadow)" opacity="0.4">{kw.draw(WX - 6.0, ky, B.crit, "start", 9.0, 0.0)}</g>
             {kw.draw(WX - 6.0, ky, B.crit, "start", 9.0, 0.0)}
             {op(0.6 + 0.4 * prog(t, at.cue(1, 2), 0.5), rich(WX, sy, size, 600, "start", &runs))}
-            {orbit(ax, ay, t)}{art}{chips}
+            {d.shapes.is_empty().then(|| orbit(ax, ay, t))}{art}{chips}
         </g>
     )
 }

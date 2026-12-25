@@ -100,6 +100,15 @@ def kit_schemas() -> dict[str, dict]:
     return {f.stem: json.loads(f.read_text()) for f in sorted((paths.skills_dir() / "scene-kit" / "schemas").glob("*.json"))}
 
 
+def board_schemas() -> dict[str, dict]:
+    """What the storyboard fills in: everything but the shapes, which the illustrator adds later."""
+    out = kit_schemas()
+    for s in out.values():
+        s["properties"].pop("shapes", None)
+        s["required"] = [r for r in s["required"] if r != "shapes"]
+    return out
+
+
 def storyboard_problems(board: dict, script: dict, schemas: dict[str, dict], pictures: bool) -> list[str]:
     scenes, lines = board["scenes"], [len(s["lines"]) for s in script["scenes"]]
     if len(scenes) != len(lines):
@@ -122,11 +131,13 @@ def storyboard_problems(board: dict, script: dict, schemas: dict[str, dict], pic
             out.append(f"scene {i}: sub_runs has more than 46 characters in all")
         if t == "image_caption" and not s.get("image_query"):
             out.append(f"scene {i}: image_caption needs an image_query")
-        if t == "image_caption" and not s.get("plan_b"):
-            out.append(f"scene {i}: image_caption needs a plan_b")
+        if t in ("image_caption", "drawing") and not s.get("plan_b"):
+            out.append(f"scene {i}: {t} needs a plan_b")
+        if t in ("hook_title", "drawing") and not s.get("art"):
+            out.append(f"scene {i}: {t} needs `art`, what to draw")
         if t == "fact_card" and s["data"].get("icon", "none") == "none" and not s.get("image_query"):
             out.append(f"scene {i}: a fact_card without a picture needs an icon")
-        if i and t == scenes[i - 1]["template"]:
+        if i and t == scenes[i - 1]["template"] != "drawing":
             out.append(f"scenes {i - 1} and {i} both use {t}")
         if (s["chap"] is None) != (i in (0, len(scenes) - 1)):
             out.append(f"scene {i}: chap must be " + ("null" if s["chap"] else "[badge, label]"))
@@ -136,9 +147,14 @@ def storyboard_problems(board: dict, script: dict, schemas: dict[str, dict], pic
         out.append("the last scene must be end_card")
     if len({s["template"] for s in scenes}) < 5:
         out.append("use at least five different templates")
+    used = [s["template"] for s in scenes]
+    if used.count("drawing") < 3:
+        out.append(f"only {used.count('drawing')} drawings; show at least 3 scenes as a drawing")
+    if used.count("fact_card") > 2:
+        out.append("more than two fact_card scenes; draw or compare instead")
     n = sum(1 for s in scenes if s.get("image_query"))
-    if pictures and n < 4:
-        out.append(f"only {n} scenes have an image_query; a video needs at least 4 pictures")
+    if pictures and n < 2:
+        out.append(f"only {n} scenes have an image_query; a video needs at least 2 photos")
     if not pictures and (n or any(s["template"] == "image_caption" for s in scenes)):
         out.append("this channel uses no pictures: no image_caption and no image_query")
     return out[:15]
@@ -147,7 +163,7 @@ def storyboard_problems(board: dict, script: dict, schemas: dict[str, dict], pic
 @step_type("storyboard")
 async def storyboard(ctx: StepContext) -> dict:
     text, facts = ctx.inputs["script"], ctx.inputs["research_facts"]
-    schemas = kit_schemas()
+    schemas = board_schemas()
     pictures = ctx.config.video.visual_sources != "none"
     fb, kept = feedback_block(ctx), ctx.workdir / "storyboard.json"
     if fb and kept.exists():
@@ -157,5 +173,5 @@ async def storyboard(ctx: StepContext) -> dict:
         "templates": (paths.skills_dir() / "scene-kit" / "TEMPLATES.md").read_text(),
         "schemas": "\n".join(f"{k}: {json.dumps({x: y for x, y in v.items() if x in ('required', 'properties')}, ensure_ascii=False)}"
                              for k, v in schemas.items()),
-        "image_scenes": "2 to 4" if pictures else "0", "bg_scenes": "3 to 5" if pictures else "0", "feedback": fb,
+        "image_scenes": "1 to 3" if pictures else "0", "bg_scenes": "1 or 2" if pictures else "0", "feedback": fb,
     }, check=lambda d: storyboard_problems(d, text, schemas, pictures))

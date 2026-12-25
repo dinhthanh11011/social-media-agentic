@@ -51,3 +51,15 @@ def candidate_sheet(rows: list[tuple[str, list[bytes | None]]], out: Path) -> No
                 im.thumbnail((TILE - 6, TILE - 4), Image.LANCZOS)
                 sheet.paste(im, (x + (TILE - im.width) // 2, y + LABEL + (TILE - im.height) // 2))
     sheet.save(out, "JPEG", quality=85)
+
+
+def tile_sheet(labels: list[str], tiles: list[Image.Image], out: Path, columns: int = 3) -> None:
+    """Finished pictures side by side, each under its label."""
+    w, h, font = max(t.width for t in tiles) + 8, max(t.height for t in tiles) + LABEL + 8, ImageFont.load_default(24)
+    sheet = Image.new("RGB", (w * min(columns, len(tiles)), h * -(-len(tiles) // columns)), "#404040")
+    d = ImageDraw.Draw(sheet)
+    for k, (label, t) in enumerate(zip(labels, tiles)):
+        x, y = k % columns * w, k // columns * h
+        d.text((x + 8, y), label, fill="#ffd54a", font=font)
+        sheet.paste(t, (x + 4, y + LABEL + 4))
+    sheet.save(out, "JPEG", quality=90)

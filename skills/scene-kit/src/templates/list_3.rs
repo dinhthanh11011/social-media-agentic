@@ -18,10 +18,10 @@ pub fn draw<'a>(d: &List3, at: &At) -> Svgr<'a> {
     let (head, top) = heading(&d.title, t);
     let n = d.items.len().clamp(1, 4);
     let gap = 24.0;
-    let h = ((1100.0 - top - gap * (n as f32 - 1.0)) / n as f32).min(210.0);
+    let h = ((1100.0 - top - gap * (n as f32 - 1.0)) / n as f32).min(230.0);
     let y0 = center(top, h * n as f32 + gap * (n as f32 - 1.0));
     let starts: Vec<f32> = (0..n).map(|k| at.cue(k, n).max(0.3)).collect();
-    let texts = Block::same_size(d.items.iter().map(String::as_str), W - 170.0, h - 36.0, 44.0, 700);
+    let texts = Block::same_size(d.items.iter().map(String::as_str), W - 170.0, h - 36.0, 52.0, 700);
     let rows: Vec<Svgr<'a>> = d
         .items
         .iter()
@@ -36,7 +36,7 @@ pub fn draw<'a>(d: &List3, at: &At) -> Svgr<'a> {
             let cy = y + h / 2.0;
             let number = (k + 1).to_string();
             pop(t, a, 450.0, cy, fframes::svgr!(
-                <g opacity={0.62 + 0.38 * on}>
+                <g opacity={0.72 + 0.28 * on}>
                     {glass(X, y, W, h, 28.0)}
                     <rect x={X} y={y} width={W} height={h} rx="28" fill={rgba(B.acc, 0.07 * on)} stroke={rgba(B.acc, 0.6 * on)} stroke-width="2" />
                     <circle cx={X + 70.0} cy={cy} r="38" fill="url(#g-acc2)" />

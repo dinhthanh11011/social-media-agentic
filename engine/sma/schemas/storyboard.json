@@ -28,6 +28,7 @@
        "timeline",
        "quote",
        "myth_fact",
+       "drawing",
        "end_card"
       ]
      },
@@ -84,6 +85,12 @@
      "data": {
       "type": "object"
      },
+     "art": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 400,
+      "description": "For hook_title and drawing: what the illustrator draws and what moves"
+     },
      "plan_b": {
       "type": "object",
       "additionalProperties": false,
@@ -91,7 +98,7 @@
        "title",
        "body"
       ],
-      "description": "Only with image_caption: the fact card shown if no photo is found",
+      "description": "With image_caption and drawing: the fact card shown if there is no picture",
       "properties": {
        "title": {
         "type": "string",
