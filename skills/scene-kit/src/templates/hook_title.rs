@@ -48,7 +48,7 @@ fn chip<'a>(x: f32, cy: f32, main: &str, small: &str, first: bool, k: f32) -> (S
         <g>
             <rect x={x} y={cy - 32.0 * k} width={w} height={64.0 * k} rx={18.0 * k} fill="rgba(8,20,36,0.85)" stroke={st} stroke-width="1.2" />
             {text(x + 24.0 * k, cy + 11.0 * k, a, 800, fill, "start", main)}
-            {text(x + 34.0 * k + mw, cy + 11.0 * k, b, 600, DIM, "start", small)}
+            {text(x + 34.0 * k + mw, cy + 11.0 * k, b, 600, SOFT, "start", small)}
         </g>
     );
     (svg, w)
@@ -125,7 +125,7 @@ pub fn draw<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
     out.push(fframes::svgr!(<g transform={shrink}>{orbit(450.0, art, t)}{center}</g>));
     if !d.chips.is_empty() {
         let width = |k: f32| d.chips.iter().take(2).map(|(a, b)| chip(0.0, 0.0, a, b, true, k).1).sum::<f32>() + 18.0 * (d.chips.len().min(2) - 1) as f32;
-        let k = (W / width(1.0)).min(1.0);
+        let k = (W / width(1.0)).min(1.4);
         let mut x = 450.0 - width(k) / 2.0;
         for (i, (a, b)) in d.chips.iter().take(2).enumerate() {
             let (c, w) = chip(x, 1062.0, a, b, i == 0, k);

@@ -26,7 +26,7 @@ Rules that keep a video watchable:
 - Never the same template twice in a row, and at least five different ones in a video.
 - Text shrinks to fit, so short text is big text. Stay well below the limits in the schemas.
 - Every frame shape (9:16, 16:9, 1:1, 4:5) is drawn from the same list; nothing in it depends on the shape.
-- Icons: `none`, `bolt`, `atom`, `leaf`, `globe`, `brain`, `clock`, `heart`, `drop`, `eye`, `moon`, `sun`, `flame`.
+- Icons: `none`, `bolt`, `atom`, `leaf`, `globe`, `brain`, `clock`, `heart`, `drop`, `eye`, `moon`, `sun`, `flame`, `snow`, `thermometer`, `flask`, `house`, `paw`, `cup`, `ear`, `wave`, `tree`, `phone`, `star`.
 
 ## hook_title
 

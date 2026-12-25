@@ -1,6 +1,7 @@
 """The sound and the pictures: voice -> captions, visuals, music."""
 import asyncio
 import shutil
+from dataclasses import asdict
 
 import httpx
 
@@ -129,10 +130,18 @@ async def _stock_round(ctx, http, wanted, scenes, said, pics, final=False) -> No
         return
     p = project(ctx)
     found: dict[int, list[stock.Photo]] = {}
-    for i, (photos, problems) in zip(wanted, await asyncio.gather(*(stock.search(http, q) for q in wanted.values()))):
+    memory = p.root / "photo-searches.json"  # the free services count every search, so a second round reuses them
+    known = p.read_json(memory) if memory.exists() else {}
+
+    async def search(q: str):
+        return ([stock.Photo(**x) for x in known[q]], []) if q in known else await stock.search(http, q)
+    for i, (photos, problems) in zip(wanted, await asyncio.gather(*(search(q) for q in wanted.values()))):
         found[i] = photos
+        if photos:
+            known[wanted[i]] = [asdict(x) for x in photos]
         for x in problems:
             await ctx.log(f"scene {i}: {x}")
+    p.write_json(memory, known)
     rows = {i: f for i, f in found.items() if f}
     if not rows:
         return

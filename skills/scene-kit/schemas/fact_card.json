@@ -40,7 +40,18 @@
     "eye",
     "moon",
     "sun",
-    "flame"
+    "flame",
+    "snow",
+    "thermometer",
+    "flask",
+    "house",
+    "paw",
+    "cup",
+    "ear",
+    "wave",
+    "tree",
+    "phone",
+    "star"
    ],
    "description": "Line icon that fits the subject; none = the channel logo (hook) or no icon."
   }
