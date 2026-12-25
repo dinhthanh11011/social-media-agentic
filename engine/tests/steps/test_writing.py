@@ -25,7 +25,7 @@ BOARD = {"scenes": [
      "art": "A wave with a salt shaker floating on it."},
     DRAW, PIC, {**FACT, "image_query": "rain on rock"}, DRAW,
     {"template": "myth_fact", "chap": ["02", "Myth"], "data": {"myth": "a", "fact": "b"}, "image_query": "river"},
-    DRAW, {**FACT, "cues": [0, 2]},
+    DRAW, {**DRAW, "cues": [0, 2]},
     {"template": "end_card", "chap": None, "data": {"cta": "Follow"}}]}
 
 

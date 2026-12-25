@@ -72,6 +72,18 @@ impl At<'_> {
     }
 }
 
+/// The empty place of something that comes at second `a`: the scene keeps its balance, and the viewer wonders what it is.
+pub fn ghost<'a>(t: f32, a: f32, x: f32, y: f32, w: f32, h: f32, mark: &str) -> Svgr<'a> {
+    let o = prog(t, 0.1, 0.4) * (1.0 - prog(t, a - 0.05, 0.3));
+    let size = (h * 0.42).min(150.0);
+    op(o, fframes::svgr!(
+        <g>
+            <rect x={x + 1.5} y={y + 1.5} width={w - 3.0} height={h - 3.0} rx="28" fill="rgba(255,255,255,0.025)" stroke="rgba(255,255,255,0.22)" stroke-width="2.5" stroke-dasharray="14 12" />
+            {text(x + w / 2.0, y + h / 2.0 + size * 0.36, size, 900, "rgba(255,255,255,0.28)", "middle", mark.to_string())}
+        </g>
+    ))
+}
+
 /// The largest size up to `size` at which `s` is no wider than `max_w`.
 pub fn fit(s: &str, max_w: f32, size: f32, weight: u16) -> f32 {
     let w = tw(s, INTER, size, weight);

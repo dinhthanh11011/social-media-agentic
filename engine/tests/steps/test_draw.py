@@ -12,7 +12,7 @@ from .test_writing import BOARD, INPUTS, SCRIPT
 SHAPES = [{"kind": "rect", "w": 1000, "h": 860, "fill": "#123456"}, {"kind": "circle", "x": 500, "y": 400, "r": 200, "fill": "acc"},
           {"kind": "label", "x": 500, "y": 700, "text": "salt", "at": 1}]
 ONE = {"shapes": SHAPES}
-DRAWN = [0, 1, 4, 6]
+DRAWN = [0, 1, 4, 6, 7]
 
 
 @pytest.fixture
@@ -37,11 +37,11 @@ def test_shape_problems():
 
 async def test_drawings_are_looked_at_repaired_and_remembered(make_ctx, agent, fake_kit):
     better = [*SHAPES, {"kind": "circle", "x": 1, "y": 1, "r": 5, "fill": "crit"}]
-    agent.answers = [*[ONE] * 4, {"fixes": [{"scene": 4, "problem": "too plain", "shapes": better}]}]
+    agent.answers = [*[ONE] * 5, {"fixes": [{"scene": 4, "problem": "too plain", "shapes": better}]}]
     ctx = make_ctx("visuals")
     out = await draw.illustrate(ctx, BOARD["scenes"], SCRIPT)
     assert sorted(out) == DRAWN and out[4] == better and out[1] == SHAPES
-    assert "560 high" in agent.calls[0]["prompt"] and agent.calls[4]["tools"] == ["Read"]
+    assert "560 high" in agent.calls[0]["prompt"] and agent.calls[5]["tools"] == ["Read"]
     # A second round draws only what is new.
     board = json.loads(json.dumps(BOARD))
     board["scenes"][1]["art"] = "Something else entirely, with a red roof."

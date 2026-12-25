@@ -44,6 +44,7 @@ pub fn draw<'a>(d: &MythFact, at: &At) -> Svgr<'a> {
                 {myth.draw(X + 56.0, y + 112.0, FG, "start", t, 0.1)}
                 {strikes}
             </g>))}
+            {ghost(t, a, X, fy, W, fh, "?")}
             {pop(t, a, 450.0, fy + fh / 2.0, fframes::svgr!(<g>
                 {card("fact", X, fy, W, fh, t, Some(false))}
                 <rect x={X} y={fy} width={W} height={fh} rx="28" fill={rgba(B.acc, 0.08)} />
@@ -87,6 +88,7 @@ fn wide<'a>(d: &MythFact, at: &At) -> Svgr<'a> {
                 {myth.draw(WX + 56.0, y + 118.0, FG, "start", t, 0.1)}
                 {strikes}
             </g>))}
+            {ghost(t, a, fx, y, w, h, "?")}
             {pop(t, a, fx + w / 2.0, y + h / 2.0, fframes::svgr!(<g>
                 {card("fact", fx, y, w, h, t, Some(false))}
                 <rect x={fx} y={y} width={w} height={h} rx="28" fill={rgba(B.acc, 0.08)} />

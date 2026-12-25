@@ -16,12 +16,12 @@ Field limits per template (JSON Schema):
 How to choose:
 - Read a scene and ask: what is the one picture that makes this sentence click? Pick the template that shows it.
 - Scene 0 is `hook_title`, the last scene is `end_card`.
-- Drawings carry the video. Use `drawing` for 3 to 5 scenes: wherever something happens that can be shown (heat leaving skin, a wave bending,
-  two things side by side with one difference). Text cards are for what cannot be drawn: at most two `fact_card` scenes.
+- Drawings carry the video. Use `drawing` for 4 to 6 scenes: wherever something happens that can be shown (heat leaving skin, a wave bending,
+  two things side by side with one difference). Text cards are for what cannot be drawn: at most one `fact_card` and one `myth_fact`.
 - `art`, for every `drawing` and for scene 0: tell an illustrator what to draw in 2 or 3 sentences. One big clear subject, where it is, which
   part moves and how, what appears with which line. Concrete things ("a face in a red wool hat, wind lines from the right pull an orange glow
   off the skin"), never concepts ("heat loss"). Flat, simple shapes; at most two short labels. On the cover it is the one object of the question.
-  Leave `shapes` out of `data`. When the same thing appears in several drawings, describe it the same way.
+  Say what fills the picture; no small object in a wide empty room. Leave `shapes` out of `data`, and `sub_runs` out of the cover. When the same thing appears in several drawings, describe it the same way.
 - Photos make a video feel real. Use `image_caption` for <<image_scenes>> scenes where a real thing can be shown, and give <<bg_scenes>> other
   scenes a picture behind them. For each of those write `image_query`: 2 or 3 plain English words for a photo archive: one common thing a
   camera can see ("salt flat aerial", "icy road", not "salinity concept" or "car tires on wet icy road"). `image` is filled in later: write "auto". Leave `bg` out; `image_query` is enough.

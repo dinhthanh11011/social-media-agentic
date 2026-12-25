@@ -148,10 +148,11 @@ def storyboard_problems(board: dict, script: dict, schemas: dict[str, dict], pic
     if len({s["template"] for s in scenes}) < 5:
         out.append("use at least five different templates")
     used = [s["template"] for s in scenes]
-    if used.count("drawing") < 3:
-        out.append(f"only {used.count('drawing')} drawings; show at least 3 scenes as a drawing")
-    if used.count("fact_card") > 2:
-        out.append("more than two fact_card scenes; draw or compare instead")
+    if used.count("drawing") < 4:
+        out.append(f"only {used.count('drawing')} drawings; show at least 4 scenes as a drawing")
+    for t in ("fact_card", "myth_fact"):
+        if used.count(t) > 1:
+            out.append(f"more than one {t} scene; draw or compare instead")
     n = sum(1 for s in scenes if s.get("image_query"))
     if pictures and n < 2:
         out.append(f"only {n} scenes have an image_query; a video needs at least 2 photos")

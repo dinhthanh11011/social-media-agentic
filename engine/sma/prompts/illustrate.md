@@ -1,7 +1,7 @@
 Draw one picture of a short explainer video as a list of flat vector shapes. The person watching sees it on a phone for a few seconds.
 
 What to draw: <<art>>
-Title above it: <<title>>
+Title above it, already on the page, so never repeat it inside the picture: <<title>>
 What is said while it is on screen (line number: words):
 <<lines>>
 
@@ -16,7 +16,8 @@ Kinds:
   `rect`: top left x, y, then w, h; r rounds the corners. `label`: `text` centred on x, with its baseline at y, `size` 44 or more.
 - `group`: `shapes` drawn relative to the group's x, y. Build a figure around (0, 0) in a group, then place and move it as one.
 Paint: `fill`, `fill2` (makes a soft vertical gradient from fill to fill2), `stroke` with `width`, `opacity`, `glow` (soft light around it).
-Colours: #rrggbb, or the channel's own `acc`, `acc_l`, `acc2` (cool), `crit`, `crit_l` (warm), `white`, `soft`, `dim`, `bg`.
+Colours: #rrggbb, or the channel's own accents `acc`, `acc_l`, `acc2` (cool), `crit`, `crit_l` (warm), `white`, `soft`, `dim`, `bg`. Those
+  differ per channel, so write the hex value when the colour matters: a red line is #ff4d4d, not `crit`.
 `at`: the number of the line with which a shape appears; leave it out for what is there from the start.
 `move`, one per shape or group:
 - `flow`: dashes run along a stroked line from its first point to its last (wind, current, light rays); `seconds` for one round, about 2
@@ -26,11 +27,12 @@ Colours: #rrggbb, or the channel's own `acc`, `acc_l`, `acc2` (cool), `crit`, `c
 The points cx, cy use the same coordinates as the shape itself.
 
 How to make it good:
-- One big subject that fills at least half of the canvas and is recognised at once, even in a small thumbnail. Everything else supports it.
+- One big subject that fills most of the canvas, nearly from top to bottom, and is recognised at once, even in a small thumbnail. Everything else supports it.
 - Build things from a few well-placed parts: an outline shape with a gradient, a highlight, a shadow, two or three telling details. A face has
   eyes and a mouth; a car has windows, wheels and lights. 12 to 35 shapes in all. No stick figures, no lone circles that stand for something.
 - Parts touch where they belong together: work out the coordinates of each joint before you write them.
 - Bright subject on a calm, darker or duller backdrop. Three or four colours, used on purpose: warm for heat, cool for cold.
 - Something moves from the first second, and the movement is the explanation.
-- Keep everything 40 units away from the canvas edge unless it runs off on purpose. At most two labels, one to three words, that cover nothing.
+- Keep everything 40 units away from the canvas edge unless it runs off on purpose. At most two labels, one to three words, that cover nothing and add
+  something the title does not say. Text on the canvas is only for names and numbers.
 - What is shown must be true: right directions, right proportions, no invented numbers.

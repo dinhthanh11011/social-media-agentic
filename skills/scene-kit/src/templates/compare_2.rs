@@ -66,7 +66,7 @@ pub fn draw<'a>(d: &Compare2, at: &At) -> Svgr<'a> {
             </g>
         ))
     });
-    fframes::svgr!(<g>{side(&d.left, X, y, w, h, false, t, at.cue(0, n))}{side(&d.right, X + W - w, y, w, h, true, t, b)}{vs}{last}</g>)
+    fframes::svgr!(<g>{side(&d.left, X, y, w, h, false, t, at.cue(0, n))}{ghost(t, b, X + W - w, y, w, h, "?")}{side(&d.right, X + W - w, y, w, h, true, t, b)}{vs}{last}</g>)
 }
 
 fn wide<'a>(d: &Compare2, at: &At) -> Svgr<'a> {
@@ -106,7 +106,7 @@ fn wide<'a>(d: &Compare2, at: &At) -> Svgr<'a> {
     });
     fframes::svgr!(
         <g>
-            {half(&d.left, WX, false, at.cue(0, n))}{half(&d.right, WX + WW - w, true, b)}
+            {half(&d.left, WX, false, at.cue(0, n))}{ghost(t, b, WX + WW - w, y, w, h, "?")}{half(&d.right, WX + WW - w, true, b)}
             {pop(t, b, 800.0, y + h / 2.0, fframes::svgr!(<g>
                 <circle cx="800" cy={y + h / 2.0} r="44" fill="#0b1119" stroke="rgba(255,255,255,0.16)" stroke-width="1.5" />
                 {text(800.0, y + h / 2.0 + 10.0, 28.0, 900, FG, "middle", "VS")}

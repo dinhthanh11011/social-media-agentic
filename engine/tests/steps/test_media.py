@@ -19,7 +19,7 @@ from sma.workflow.errors import StepFailed
 
 from .test_writing import BOARD, INPUTS, PIC, SCRIPT
 
-PHOTOS = {"scenes": [PIC if s["template"] == "drawing" and i > 1 else s for i, s in enumerate(BOARD["scenes"])]}
+PHOTOS = {"scenes": [PIC if s["template"] == "drawing" and 1 < i < 7 else s for i, s in enumerate(BOARD["scenes"])]}
 
 
 @pytest.fixture(autouse=True)

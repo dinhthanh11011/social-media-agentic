@@ -22,7 +22,12 @@ def _key(scene: dict, lines: str) -> str:
     return hashlib.sha256(json.dumps([scene["template"], scene["data"], scene["art"], lines], ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def shape_problems(shapes: list[dict], lines: int) -> list[str]:
+def _title(scene: dict) -> str:
+    d = scene["data"]
+    return d.get("title") or f"{d.get('line1', '')} {d.get('keyword', '')}".strip()
+
+
+def shape_problems(shapes: list[dict], lines: int, title: str = "") -> list[str]:
     out = []
 
     def look(s: dict, where: str) -> None:
@@ -30,6 +35,8 @@ def shape_problems(shapes: list[dict], lines: int) -> list[str]:
         out.extend(f"{where} ({s['kind']}) needs `{n}`" for n in need if not s.get(n))
         if s["kind"] not in ("group", "label") and not s.get("fill") and not s.get("stroke"):
             out.append(f"{where} ({s['kind']}) has neither fill nor stroke")
+        if s["kind"] == "label" and title and s.get("text", "").casefold().strip(" .?!") in title.casefold() and len(s["text"].split()) > 1:
+            out.append(f"{where}: the label repeats the title; remove it")
         if s.get("at", 0) >= max(1, lines):
             out.append(f"{where}: at {s['at']}, but the lines are numbered 0 to {lines - 1}")
         for k, x in enumerate(s.get("shapes", [])):
@@ -61,8 +68,7 @@ async def illustrate(ctx: StepContext, scenes: list[dict], script: dict) -> dict
             try:
                 r = await run_json(ctx, "illustrate", {
                     "art": s["art"], "height": SIZE[s["template"]], "place": PLACE[s["template"]], "lines": lines[i], "others": others,
-                    "title": s["data"].get("title") or f"{s['data'].get('line1', '')} {s['data'].get('keyword', '')}",
-                }, schema=schema, check=lambda d: shape_problems(d["shapes"], len(script["scenes"][i]["lines"])))
+                    "title": _title(s)}, schema=schema, check=lambda d: shape_problems(d["shapes"], len(script["scenes"][i]["lines"]), _title(s)))
                 done[i] = r["shapes"]
             except StepFailed as e:
                 await ctx.log(f"scene {i}: no drawing: {str(e)[:200]}")
@@ -111,7 +117,7 @@ async def _second_look(ctx, scenes, script, done, drawn, schema, lines) -> None:
             f"Scene {i}, canvas 1000 x {SIZE[scenes[i]['template']]}. {PLACE[scenes[i]['template']]}\nWanted: {scenes[i]['art']}\n{lines[i]}\n"
             f"shapes: {json.dumps(done[i], ensure_ascii=False)}" for i in drawn)},
         schema=fixes, tools=["Read"], check=lambda d: [f"scene {f['scene']}: {x}" for f in d["fixes"]
-                                                       for x in shape_problems(f["shapes"], len(script["scenes"][f["scene"]]["lines"]))])
+                                                       for x in shape_problems(f["shapes"], len(script["scenes"][f["scene"]]["lines"]), _title(scenes[f["scene"]]))])
     for f in r["fixes"]:
         done[f["scene"]] = f["shapes"]
         await ctx.log(f"scene {f['scene']} redrawn: {f['problem']}")

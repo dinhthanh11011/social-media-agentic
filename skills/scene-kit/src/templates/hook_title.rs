@@ -97,10 +97,11 @@ pub fn draw<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
         ));
     }
     y += 75.0;
-    let l1 = Block::new(&d.line1, W, 200.0, 88.0, 900);
+    let pictured = !d.shapes.is_empty(); // then the picture gets the room: tighter title, no teaser line
+    let l1 = Block::new(&d.line1, W, if pictured { 172.0 } else { 200.0 }, if pictured { 76.0 } else { 88.0 }, 900);
     out.push(l1.draw(450.0, y, "#ffffff", "middle", 9.0, 0.0));
     y += l1.height() + 8.0;
-    let kw = Block::new(&d.keyword, W, 260.0, 168.0, 900);
+    let kw = Block::new(&d.keyword, W, if pictured { 190.0 } else { 260.0 }, 168.0, 900);
     let s = 1.0 + 0.025 * (t * 3.0).sin();
     let mid = y + kw.height() / 2.0;
     let tf = format!("translate({:.2} {:.2}) scale({s:.4})", 450.0 * (1.0 - s), mid * (1.0 - s));
@@ -111,7 +112,7 @@ pub fn draw<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
         </g>
     ));
     y += kw.height() + 24.0;
-    if !d.sub_runs.is_empty() {
+    if !d.sub_runs.is_empty() && !pictured {
         let whole: String = d.sub_runs.iter().map(|r| r.0.as_str()).collect();
         let size = fit(&whole, W, 36.0, 600);
         let runs: Vec<(&str, &str)> = d.sub_runs.iter().map(|(s, c)| (s.as_str(), c.color())).collect();
@@ -120,7 +121,7 @@ pub fn draw<'a>(d: &HookTitle, at: &At) -> Svgr<'a> {
     }
     if !d.shapes.is_empty() {
         let bottom = if d.chips.is_empty() { 1100.0 } else { 1015.0 };
-        let k = ((bottom - y) / COVER_H).min(0.86);
+        let k = ((bottom - y) / COVER_H).min(0.9);
         let top = y + (bottom - y - COVER_H * k) / 2.0;
         out.push(canvas(&d.shapes, at, 450.0 - CW * k / 2.0, top, k, COVER_H, false));
     }

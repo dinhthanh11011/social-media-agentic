@@ -41,7 +41,7 @@ pub fn draw<'a>(d: &FactCard, at: &At) -> Svgr<'a> {
     }
     out.push(title.draw(450.0, y, FG, "middle", t, 0.1));
     y += title.height() + 44.0;
-    let a = at.cue(1, 2).max(0.5);
+    let a = at.cue(1, 2).clamp(0.5, 1.6);
     out.push(pop(t, a, 450.0, y + card_h / 2.0, fframes::svgr!(
         <g>{card("fact", X, y, W, card_h, t, Some(false))}{body.draw(450.0, y + 42.0, FG, "middle", t, a)}</g>
     )));
@@ -63,7 +63,7 @@ fn wide<'a>(d: &FactCard, at: &At) -> Svgr<'a> {
     });
     y += kick_h;
     let cy = y + title.height() + 36.0;
-    let a = at.cue(1, 2).max(0.5);
+    let a = at.cue(1, 2).clamp(0.5, 1.6);
     fframes::svgr!(
         <g>
             {has.then(|| pop(t, 0.0, 320.0, 415.0, medallion(d.icon, 320.0, 415.0, 140.0, t)))}
