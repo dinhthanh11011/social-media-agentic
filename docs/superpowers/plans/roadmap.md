@@ -53,7 +53,7 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 - [ ] Không có key Pexels hay Gemini vẫn ra video thuần motion graphics; có Pexels key thì có ảnh stock → **còn thiếu:** phần không có key đã chạy đúng (tranh vẽ + ảnh miễn phí); phần có Pexels key chưa thử vì chưa có key
 - [x] Đổi kênh sang `content.language=vi` → giọng, nguồn trend và kịch bản đều chuyển sang tiếng Việt, ra được 1 video
 - [ ] Đo trên 3 video liên tiếp: thời gian trung bình ≤ 15 phút mỗi video, chi phí ghi nhận ≤ $1 mỗi video → **đạt thời gian, chưa đạt chi phí:** en 8,6 / 7,9 / 8,8 phút, $1,82 / $1,60 / $1,72 (hai video chạy cùng lúc). Trước khi có tranh vẽ là $1,01–1,29. Tranh vẽ tốn khoảng $0,75 mỗi video; đổi người vẽ sang Sonnet còn $1,35
-- [ ] Chế độ `auto`: cảnh hook do agent viết riêng (bespoke), build và render được trong slot riêng
+- [ ] Chế độ `auto`: cảnh hook do agent viết riêng (bespoke), build và render được trong slot riêng → **gần xong:** agent thật đã viết và dựng được cảnh mở đầu (chế độ `bespoke`, thêm khoảng $1,2 và 4 phút), nhưng lượt đó bị loại oan vì cảnh báo ở cảnh khác; đã sửa, chưa chạy lại trọn vẹn. Với mức $1, chế độ `auto` luôn bỏ qua bước này vì tranh vẽ đã tiêu hết ngân sách
 
 ## Giai đoạn 3: Đăng bài (tiêu chí sơ bộ)
 
@@ -92,4 +92,4 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 |---|---|
 | 2026-12-25 | Duyệt spec. Kênh đầu: "Why?" (en). Viết roadmap và kế hoạch GĐ 1–2 |
 | 2026-12-25 | Nghiệm thu GĐ 1; review tìm ra 12 lỗi, đã sửa hết kèm test. Còn 1 ô: thử bootstrap trên máy sạch. Bắt đầu GĐ 2 |
-| 2026-12-26 | Chạy nghiệm thu GĐ 2: 3 video en (QC 6,5 / 6 / 6,5) và 1 video vi (QC 7). Review độc lập tìm ra 12 điểm, đã sửa kèm test. Thêm tranh vẽ riêng cho từng cảnh |
+| 2026-12-26 | Chạy nghiệm thu GĐ 2: 4 video en (QC 6,5 / 6 / 6,5 / 6,5) và 1 video vi (QC 7). Review độc lập tìm ra 12 điểm, đã sửa kèm test. Thêm tranh vẽ riêng cho từng cảnh |

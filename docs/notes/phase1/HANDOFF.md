@@ -13,7 +13,7 @@ Last update: 2026-12-26 01:4x (Asia/Ho_Chi_Minh). Branch: `phase1-foundation`. `
 - Tasks 1–13: complete (see ledger). Studio UI was redesigned in the same change; rules in `docs/notes/studio-ui.md`,
   screenshots `docs/notes/phase1/ui-*.png`.
 - Task 14: complete; review findings fixed. Only open item: bootstrap on a clean machine.
-- Phase 2: built and run end to end (3 en + 1 vi videos, sheets in `docs/notes/phase2/`). Open: someone listens to the videos, a Pexels key, and
+- Phase 2: built and run end to end (4 en + 1 vi videos, sheets in `docs/notes/phase2/`). Open: someone listens to the videos, a Pexels key, and
   the cost ($1.60-1.82 per video against a $1 limit; see the roadmap).
 - Next: `docs/superpowers/plans/2026-12-26-phase3-review-publish.md`. Its Task 6 needs the user's decision first (official APIs or a browser).
 
