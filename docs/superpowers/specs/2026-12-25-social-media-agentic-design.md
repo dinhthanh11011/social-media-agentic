@@ -122,11 +122,11 @@ Người dùng chọn A.
 | `self_improve` | `soft_changes`: auto \| propose \| off (auto) · `skill_changes`: propose \| off (propose) · `code_changes`: propose \| off (propose) · `experiments_enabled` (true) · `rnd_schedule` (hằng tuần) |
 | `cadence` | `videos`: N video mỗi D ngày (1/1) · `posting_windows`: các khung giờ theo timezone kênh · `min_gap_minutes` · `max_per_day` |
 | `budget` | `monthly_cap_usd` cho toàn app và theo kênh · `per_video_cap_usd` · `on_exceed`: pause \| downgrade_models (pause) |
-| `models` | model cho từng bước (research, script, scene_code, reply, analyst, rnd) · `llm_auth`: api_key \| claude_subscription |
-| `video` | `min_seconds` (60) · `max_seconds` (90) · `render_mode`: kit \| bespoke \| auto (auto) · `voice` (tên giọng Gemini) · `tts_tempo` · `music` (on) · `sfx_policy` · `visual_sources`: ai_image \| stock \| both (both) · `characters`: off \| recurring (off) |
+| `models` | model cho từng bước (research, script, scene_code, reply, analyst, rnd) · `llm_auth`: claude_cli \| api_key (claude_cli) |
+| `video` | `min_seconds` (60) · `max_seconds` (90) · `render_mode`: kit \| bespoke \| auto (auto) · `tts_provider`: edge \| gemini (edge cho đến khi có Gemini key) · `voice` · `tts_tempo` · `music` (on) · `sfx_policy` · `visual_sources`: ai_image \| stock \| both (both) · `characters`: off \| recurring (off) |
 | `research` | nguồn (tiktok_creative_center, google_trends, reddit, news, youtube) · `country` · `refresh_hours` |
 | `engagement` | `reply_own_comments` (true) · `replies_per_day` · `in_niche_activity` (watch, like) với hạn mức/ngày · `human_delay_range` |
-| `publishing` | `adapter`: browser \| api \| android (browser) · `ai_label` (luôn true, không tắt được) · `attach_products` (khi đủ điều kiện affiliate) |
+| `publishing` | `adapter`: browser \| api \| android (browser) · `warmup_days` trước video đầu (3) · `max_shoppable_per_day` (3, theo luật TikTok Shop VN) · `ai_label` (luôn true, không tắt được) · `attach_products` (khi đủ điều kiện affiliate) |
 | `notifications` | macOS notification · Telegram (tùy chọn) · loại sự kiện cần báo |
 
 Ngân sách và số video mỗi ngày người dùng chưa chốt, nên đều là config. Mặc định ở trên là lựa chọn của người thiết kế.
@@ -191,7 +191,12 @@ Tổng: 4m12s · $0.31 / hạn mức $1.50
 ## 9. Lớp agent và skills
 
 - **Claude Agent SDK (Python)** cho các bước cần suy nghĩ: script, storyboard, scenes bespoke, qc, reply, learn, rnd_scout, và làm "người lái" trình duyệt khi selector cố định bị hỏng.
-- `models.llm_auth`: `api_key` (khóa Anthropic trong Keychain) hoặc `claude_subscription` (gọi qua Claude Code CLI đã đăng nhập trên máy). Người dùng chọn trong config.
+- **`models.llm_auth = claude_cli` (mặc định):**
+  - Engine chạy `claude -p --output-format stream-json` trong một PTY, dùng gói Claude mà người dùng đã đăng nhập ở terminal.
+  - Mỗi phiên agent hiện ra một tab terminal nhúng trong Studio (SwiftTerm), xem trực tiếp được. Người dùng cũng mở được terminal `claude` tương tác ngay trong app.
+  - Có giới hạn số phiên chạy song song (`models.concurrency`, mặc định 2).
+  - Khi gặp thông báo chạm giới hạn sử dụng: tạm dừng các bước cần LLM, ghi thời điểm reset, tự chạy lại sau đó.
+- **`api_key`:** dùng Claude Agent SDK với khóa Anthropic. Để dành, không làm trước.
 - **Skills của app** nằm trong `skills/` của repo, được copy hoặc symlink vào thư mục dữ liệu app:
   - `make-video` (có sẵn; phần fframes-short là lõi dựng video)
   - `trend-scout`, `script-writer` (persona, hook, giữ chân người xem), `scene-kit` (thư viện mẫu cảnh có tham số cho chế độ kit), `tiktok-publish`, `tiktok-engage`, `channel-analyst`, `rnd-scout`
@@ -288,7 +293,30 @@ social-media-agentic/
   - v1 hỗ trợ cấu hình proxy riêng cho mỗi account, cùng kiểm tra IP và fingerprint khi mở profile.
   - Có mua proxy hay không là quyết định của người dùng. Không có proxy thì các account dùng chung IP nhà, và app cảnh báo rủi ro.
 
-## 16. Để người làm tự quyết
+## 16. Bối cảnh người dùng và các quyết định thêm (sau vòng hỏi đáp)
+
+- **Người dùng ở Việt Nam.**
+  - Kênh tiếng Việt kiếm tiền qua TikTok Shop VN affiliate: cần 1.000 follower, từ 18 tuổi, xác minh CCCD gắn chip (NFC), mã số thuế là số định danh 12 số.
+  - Kênh tiếng Anh ở v1 chỉ nhắm tăng trưởng (view, follower). Cách kiếm tiền cho kênh tiếng Anh tính sau.
+  - Chưa rõ một CCCD được làm affiliate cho bao nhiêu tài khoản. App theo dõi trạng thái affiliate theo từng kênh, không giả định gì.
+- **Kênh đầu tiên:** tiếng Việt, chủ đề **"Vì sao?": khoa học đời sống**. Đây là đề xuất của người thiết kế, chờ người dùng xác nhận. Lý do:
+  - make-video đã có sẵn kit và brand "Vì sao", từng chạy thật.
+  - Chủ đề không lỗi thời, hook tò mò mạnh, khán giả rộng.
+  - Dễ gắn sản phẩm (đồ gia dụng, sức khỏe, sách) khi kênh đủ điều kiện affiliate.
+- **Giọng đọc:** chưa có Gemini key, nên mặc định dùng `edge` TTS (edge-tts, miễn phí, giọng vi-VN-HoaiMyNeural / NamMinhNeural).
+  - edge-tts trả về mốc thời gian từng từ, nên có thể dùng luôn cho phụ đề và chỉ chạy MMS_FA khi cần.
+  - Có Gemini key thì đổi `tts_provider` sang gemini.
+  - Spike đầu giai đoạn 2: so chất lượng hai giọng, độ chính xác căn phụ đề có dấu, và font có dấu trong fframes.
+- **Hình ảnh:**
+  - Không có key nào thì chế độ kit vẫn ra video thuần motion graphics.
+  - Có Pexels key (miễn phí) thì thêm ảnh và video stock. Có Gemini key (gói miễn phí ở AI Studio) thì thêm ảnh AI.
+  - Studio có trang hướng dẫn lấy key và lưu vào Keychain.
+- **Tài khoản TikTok:**
+  - Mỗi kênh một tài khoản mới, do người dùng tự tạo bằng email hoặc số điện thoại riêng, trong cửa sổ profile mà Studio mở. App **không** tự động tạo tài khoản.
+  - Sau khi đăng nhập, app chạy giai đoạn "làm nóng" (`warmup_days`, mặc định 3 ngày): lướt và xem trong ngách, chưa đăng bài. Đây là kinh nghiệm cộng đồng, không phải quy định chính thức.
+  - Nếu một tài khoản bị khóa, app **không** tạo tài khoản mới để lách. Hướng dẫn cộng đồng của TikTok cho phép khóa luôn mọi tài khoản của cùng chủ sở hữu khi phát hiện hành vi lách.
+
+## 17. Để người làm tự quyết
 
 - Thư viện cụ thể: Camoufox hay Patchright (thử cả hai với TikTok Studio, chọn cái ổn định hơn), APScheduler hay tự viết scheduler, GRDB hay chỉ gọi API cho Studio.
 - Thiết kế hình ảnh chi tiết của Studio (theo phong cách macOS native, sidebar + nội dung).
