@@ -31,6 +31,7 @@ class EngineState:
 
     @classmethod
     def open(cls, home: Path) -> "EngineState":
+        secrets.engine_token()  # Studio reads it from the Keychain before its first request
         conn = db.connect(home / "app.db")
         db.migrate(conn)
         bus = EventBus(conn)

@@ -135,3 +135,10 @@ def test_ws_rejects_bad_token(state):
         with pytest.raises(Exception):
             with tc.websocket_connect("/events?token=nope") as ws:
                 ws.receive_json()
+
+
+def test_engine_state_creates_token_on_open(memory_keyring, monkeypatch):
+    monkeypatch.delenv("SMA_TOKEN")
+    s = EngineState.open(paths.home())
+    assert memory_keyring.get_password("SocialAgentic", "engine-token")
+    s.conn.close()

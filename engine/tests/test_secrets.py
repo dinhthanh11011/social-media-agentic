@@ -24,3 +24,14 @@ def test_engine_token_generated_and_stable(monkeypatch):
     monkeypatch.delenv("SMA_TOKEN")
     t = secrets.engine_token()
     assert len(t) >= 32 and secrets.engine_token() == t
+
+
+def test_engine_token_written_to_private_file(monkeypatch):
+    import stat
+
+    from sma import paths
+    monkeypatch.delenv("SMA_TOKEN")
+    t = secrets.engine_token()
+    f = paths.home() / "engine.token"
+    assert f.read_text() == t
+    assert stat.S_IMODE(f.stat().st_mode) == 0o600

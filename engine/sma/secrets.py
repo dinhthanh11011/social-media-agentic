@@ -35,4 +35,17 @@ def engine_token() -> str:
     if not tok:
         tok = _rand.token_urlsafe(32)
         keyring.set_password(SERVICE, "engine-token", tok)
+    _write_token_file(tok)
     return tok
+
+
+def _write_token_file(tok: str) -> None:
+    """Studio reads this (0600) instead of the Keychain: an ad-hoc signed app would re-prompt after every build."""
+    from . import paths
+    f = paths.home() / "engine.token"
+    if f.exists() and f.read_text() == tok:
+        return
+    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as h:
+        h.write(tok)
+    os.chmod(f, 0o600)

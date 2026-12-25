@@ -1,0 +1,149 @@
+import Foundation
+
+public enum EngineError: Error, LocalizedError, Equatable {
+    case offline
+    case http(Int, String)
+    public var errorDescription: String? {
+        switch self {
+        case .offline: return "Engine offline"
+        case .http(let c, let b): return "HTTP \(c): \(b)"
+        }
+    }
+    /// `{key, message}` body of a 422 from PUT /config.
+    public var fieldError: (key: String?, message: String)? {
+        guard case .http(422, let body) = self,
+              let v = try? JSONDecoder().decode(JSONValue.self, from: Data(body.utf8)) else { return nil }
+        return (v["key"]?.stringValue, v["message"]?.stringValue ?? v["detail"]?.display ?? body)
+    }
+}
+
+public struct EmptyBody: Codable, Sendable {}
+
+public final class EngineClient: @unchecked Sendable {
+    public let baseURL: URL
+    public let token: String
+    let session: URLSession
+
+    public init(baseURL: URL = URL(string: "http://127.0.0.1:8765")!, token: String, session: URLSession = .shared) {
+        self.baseURL = baseURL; self.token = token; self.session = session
+    }
+
+    func request<T: Decodable>(_ method: String, _ path: String, query: [String: String?] = [:],
+                               body: (any Encodable)? = nil) async throws -> T {
+        var comps = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        let items = query.compactMap { k, v in v.map { URLQueryItem(name: k, value: $0) } }
+        if !items.isEmpty { comps.queryItems = items }
+        var req = URLRequest(url: comps.url!)
+        req.httpMethod = method
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let body {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONEncoder().encode(body)
+        }
+        let data: Data, resp: URLResponse
+        do { (data, resp) = try await session.data(for: req) } catch { throw EngineError.offline }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw EngineError.http(code, String(decoding: data, as: UTF8.self)) }
+        if T.self == EmptyBody.self { return EmptyBody() as! T }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    struct OK: Decodable { let ok: Bool? }
+    struct IdResp: Decodable { let id: Int }
+    struct VersionResp: Decodable { let id: Int; let version: Int }
+
+    public func health() async -> Bool {
+        (try? await request("GET", "/health") as JSONValue)?["ok"]?.boolValue == true
+    }
+
+    // entities
+    public func platforms() async throws -> [Platform] { try await request("GET", "/platforms") }
+    public func createPlatform(key: String, name: String) async throws -> Platform {
+        try await request("POST", "/platforms", body: ["key": key, "name": name])
+    }
+    public func accounts() async throws -> [Account] { try await request("GET", "/accounts") }
+    public func createAccount(platformId: Int, handle: String, displayName: String) async throws -> Account {
+        try await request("POST", "/accounts",
+                          body: ["platform_id": JSONValue.number(Double(platformId)), "handle": .string(handle),
+                                 "display_name": .string(displayName)])
+    }
+    public func channels() async throws -> [Channel] { try await request("GET", "/channels") }
+    public func createChannel(accountId: Int, name: String, topic: String, persona: JSONValue,
+                              brand: JSONValue) async throws -> Channel {
+        try await request("POST", "/channels",
+                          body: ["account_id": JSONValue.number(Double(accountId)), "name": .string(name),
+                                 "topic": .string(topic), "persona": persona, "brand": brand])
+    }
+    public func patchChannel(_ id: Int, _ fields: [String: JSONValue]) async throws -> Channel {
+        try await request("PATCH", "/channels/\(id)", body: fields)
+    }
+
+    // config
+    public func configSchema() async throws -> JSONValue { try await request("GET", "/config/schema") }
+    public func config(scope: String, scopeId: Int?) async throws -> ConfigResponse {
+        try await request("GET", "/config", query: ["scope": scope, "scope_id": scopeId.map(String.init)])
+    }
+    public func setConfig(scope: String, scopeId: Int?, key: String, value: JSONValue) async throws {
+        let _: EmptyBody = try await request("PUT", "/config", body: [
+            "scope": JSONValue.string(scope), "scope_id": scopeId.map { .number(Double($0)) } ?? .null,
+            "key": .string(key), "value": value])
+    }
+    public func unsetConfig(scope: String, scopeId: Int?, key: String) async throws {
+        let _: EmptyBody = try await request("DELETE", "/config", body: [
+            "scope": JSONValue.string(scope), "scope_id": scopeId.map { .number(Double($0)) } ?? .null,
+            "key": .string(key)])
+    }
+
+    // workflows
+    public func workflows() async throws -> [WorkflowSummary] { try await request("GET", "/workflows") }
+    public func workflow(_ name: String) async throws -> WorkflowDetail { try await request("GET", "/workflows/\(name)") }
+    @discardableResult
+    public func saveWorkflow(_ name: String, yaml: String) async throws -> Int {
+        let r: VersionResp = try await request("PUT", "/workflows/\(name)", body: ["yaml": yaml]); return r.version
+    }
+
+    // runs
+    public func runs(channelId: Int? = nil, status: String? = nil, limit: Int = 100) async throws -> [Run] {
+        try await request("GET", "/runs", query: ["channel_id": channelId.map(String.init), "status": status,
+                                                  "limit": String(limit)])
+    }
+    public func run(_ id: Int) async throws -> RunDetail { try await request("GET", "/runs/\(id)") }
+    public func startRun(workflow: String, channelId: Int?, params: JSONValue = .object([:])) async throws -> Int {
+        let r: IdResp = try await request("POST", "/runs", body: [
+            "workflow": JSONValue.string(workflow), "channel_id": channelId.map { .number(Double($0)) } ?? .null,
+            "params": params])
+        return r.id
+    }
+    public func cancel(run: Int) async throws { let _: EmptyBody = try await request("POST", "/runs/\(run)/cancel") }
+    public func approve(run: Int, step: String) async throws {
+        let _: EmptyBody = try await request("POST", "/runs/\(run)/steps/\(step)/approve")
+    }
+    public func reject(run: Int, step: String, reason: String) async throws {
+        let _: EmptyBody = try await request("POST", "/runs/\(run)/steps/\(step)/reject", body: ["reason": reason])
+    }
+    public func rerun(run: Int, from step: String) async throws {
+        let _: EmptyBody = try await request("POST", "/runs/\(run)/steps/\(step)/rerun")
+    }
+    public func logs(run: Int, step: String, after: Int = 0) async throws -> [LogLine] {
+        try await request("GET", "/runs/\(run)/steps/\(step)/logs", query: ["after": String(after)])
+    }
+
+    // secrets + terminals
+    public func secrets() async throws -> [String: Bool] { try await request("GET", "/secrets") }
+    public func setSecret(_ name: String, _ value: String) async throws {
+        let _: EmptyBody = try await request("PUT", "/secrets/\(name)", body: ["value": value])
+    }
+    public func terminals() async throws -> [TerminalInfo] { try await request("GET", "/terminals") }
+    public func newClaudeTerminal(cwd: String? = nil) async throws -> TerminalInfo {
+        try await request("POST", "/terminals", body: ["kind": JSONValue.string("claude"),
+                                                       "cwd": cwd.map { .string($0) } ?? .null])
+    }
+
+    public func wsURL(_ path: String, query: [String: String] = [:]) -> URL {
+        var comps = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
+        comps.scheme = baseURL.scheme == "https" ? "wss" : "ws"
+        comps.queryItems = (query.merging(["token": token]) { a, _ in a }).sorted { $0.key < $1.key }
+            .map { URLQueryItem(name: $0.key, value: $0.value) }
+        return comps.url!
+    }
+}
