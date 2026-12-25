@@ -7,8 +7,8 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 | Giai đoạn | Kế hoạch chi tiết | Trạng thái |
 |---|---|---|
 | 1. Nền (engine + Studio khung) | [2026-12-25-phase1-foundation.md](2026-12-25-phase1-foundation.md) | xong 2026-12-25, trừ ô bootstrap trên máy sạch |
-| 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | đang làm |
-| 3. Đăng bài | viết sau khi xong GĐ 2 | — |
+| 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | dựng xong và chạy trọn; còn mở: nghe duyệt video, Pexels key, chi phí |
+| 3. Đăng bài | [2026-12-26-phase3-review-publish.md](2026-12-26-phase3-review-publish.md) | chưa bắt đầu; Task 6 cần người dùng quyết định |
 | 4. Tương tác + số liệu | viết sau khi xong GĐ 3 | — |
 | 5. Học + tự cải thiện | viết sau khi xong GĐ 4 | — |
 | 6. Nhiều kênh + kênh tiếng Việt | viết sau khi xong GĐ 5 | — |
@@ -44,15 +44,15 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 
 ## Giai đoạn 2: Dựng video
 
-- [ ] make-video đã chuyển vào `skills/`, không còn đường dẫn cứng của máy khác; SFX tự sinh bằng ffmpeg
-- [ ] Spike giọng đọc có kết luận ghi trong `docs/notes/spike-voice.md` (edge-tts en + vi: chất lượng giọng, độ khớp phụ đề, font có dấu)
-- [ ] scene-kit render từ `scenes.json` + `brand.json`, không build lại Rust mỗi video; đủ 10 template; `inspect` không báo thiếu glyph ở cả en và vi
-- [ ] Workflow `make_video` chạy trọn từ trend_scan đến caption_post cho kênh "Why?" (en)
-- [ ] Video 60–90 s, 1080×1920, âm lượng −16 ±1 LUFS, độ dài audio = độ dài video (±0,05 s), phụ đề karaoke khớp giọng
-- [ ] QC tự chấm điểm; điểm dưới ngưỡng thì tự quay lại storyboard (tối đa `video.qc_max_loops` vòng)
-- [ ] Không có key Pexels hay Gemini vẫn ra video thuần motion graphics; có Pexels key thì có ảnh stock
-- [ ] Đổi kênh sang `content.language=vi` → giọng, nguồn trend và kịch bản đều chuyển sang tiếng Việt, ra được 1 video
-- [ ] Đo trên 3 video liên tiếp: thời gian trung bình ≤ 15 phút mỗi video, chi phí ghi nhận ≤ $1 mỗi video
+- [x] make-video đã chuyển vào `skills/`, không còn đường dẫn cứng của máy khác; SFX tự sinh bằng ffmpeg
+- [x] Spike giọng đọc có kết luận ghi trong `docs/notes/spike-voice.md` (edge-tts en + vi: chất lượng giọng, độ khớp phụ đề, font có dấu) (thêm hai giọng chạy ngay trên máy: Kokoro cho en, VieNeu cho vi)
+- [x] scene-kit render từ `scenes.json` + `brand.json`, không build lại Rust mỗi video; đủ 10 template; `inspect` không báo thiếu glyph ở cả en và vi (nay 11 mẫu, thêm mẫu tranh vẽ minh hoạ; 4 tỉ lệ 9:16, 16:9, 1:1, 4:5)
+- [x] Workflow `make_video` chạy trọn từ trend_scan đến caption_post cho kênh "Why?" (en)
+- [x] Video 60–90 s, 1080×1920, âm lượng −16 ±1 LUFS, độ dài audio = độ dài video (±0,05 s), phụ đề karaoke khớp giọng (đo: 70,5–77,5 s; −16,0 đến −16,1 LUFS; bước QC kiểm tra độ lệch hình/tiếng. Phụ đề khớp theo mốc thời gian từng từ, chưa ai ngồi nghe để xác nhận)
+- [x] QC tự chấm điểm; điểm dưới ngưỡng thì tự quay lại storyboard (tối đa `video.qc_max_loops` vòng) (đã thấy quay lại thật ở lượt chạy 1 và 2; khi đã tiêu hết `per_video_cap_usd` thì không quay lại nữa mà để người duyệt)
+- [ ] Không có key Pexels hay Gemini vẫn ra video thuần motion graphics; có Pexels key thì có ảnh stock → **còn thiếu:** phần không có key đã chạy đúng (tranh vẽ + ảnh miễn phí); phần có Pexels key chưa thử vì chưa có key
+- [x] Đổi kênh sang `content.language=vi` → giọng, nguồn trend và kịch bản đều chuyển sang tiếng Việt, ra được 1 video
+- [ ] Đo trên 3 video liên tiếp: thời gian trung bình ≤ 15 phút mỗi video, chi phí ghi nhận ≤ $1 mỗi video → **đạt thời gian, chưa đạt chi phí:** en 8,6 / 7,9 / 8,8 phút, $1,82 / $1,60 / $1,72 (hai video chạy cùng lúc). Trước khi có tranh vẽ là $1,01–1,29. Tranh vẽ tốn khoảng $0,75 mỗi video; đổi người vẽ sang Sonnet còn $1,35
 - [ ] Chế độ `auto`: cảnh hook do agent viết riêng (bespoke), build và render được trong slot riêng
 
 ## Giai đoạn 3: Đăng bài (tiêu chí sơ bộ)
@@ -92,3 +92,4 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 |---|---|
 | 2026-12-25 | Duyệt spec. Kênh đầu: "Why?" (en). Viết roadmap và kế hoạch GĐ 1–2 |
 | 2026-12-25 | Nghiệm thu GĐ 1; review tìm ra 12 lỗi, đã sửa hết kèm test. Còn 1 ô: thử bootstrap trên máy sạch. Bắt đầu GĐ 2 |
+| 2026-12-26 | Chạy nghiệm thu GĐ 2: 3 video en (QC 6,5 / 6 / 6,5) và 1 video vi (QC 7). Review độc lập tìm ra 12 điểm, đã sửa kèm test. Thêm tranh vẽ riêng cho từng cảnh |

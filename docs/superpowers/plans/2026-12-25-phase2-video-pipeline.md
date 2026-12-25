@@ -36,6 +36,9 @@
 ## Decisions made while building (they win over the text below)
 
 - 2026-12-25, user: the video core comes first and must be the best it can be; platforms and publishing are add-ons.
+- 2026-12-26: free photos are too unreliable to carry a video (rate limits, wrong subject). Template `drawing` and the cover picture are vector
+  shapes in `scenes.json`: the storyboard says what to draw (`art`), one agent per scene draws, one agent looks at the rendered result and
+  redraws what fails (`steps/draw.py`). Drawings are remembered per run, so a QC loop pays only for changed scenes.
 - 2026-12-25, user: one video renders in several shapes. `scene-kit --format 9x16|16x9|1x1|4x5`; config `video.formats` (default `["9x16"]`).
   Script, voice, captions and pictures are shared; only the render and its checks run per shape.
 - Kit defaults follow the project folder (`vo/vo.json`, `caps.json`), not make-video's `out/`.
@@ -400,9 +403,9 @@ The runner evaluates the gate from config when `gate: "config:autonomy.publish_m
 
 ### Task 13: Phase 2 acceptance
 
-- [ ] **Step 1:** In Studio, create the channel "Why?" (en; brand defaults) and run `make_video` 3 times. For each run record the total time, cost and QC score in the roadmap log.
-- [ ] **Step 2:** Watch each video. Check karaoke sync, no clipping and audible music under the voice. Save `out/strip.png` copies to `docs/notes/phase2/`.
-- [ ] **Step 3:** Switch the channel to `content.language = vi` at the channel layer and run once. Confirm the Vietnamese voice, script, trends and captions. Switch back.
-- [ ] **Step 4:** With no Pexels key → a video with no images; set the key → images appear.
+- [x] **Step 1:** (runs started through the API, not by clicking) In Studio, create the channel "Why?" (en; brand defaults) and run `make_video` 3 times. For each run record the total time, cost and QC score in the roadmap log.
+- [ ] **Step 2:** (contact sheets and loudness checked, sheets saved; **nobody has listened yet**) Watch each video. Check karaoke sync, no clipping and audible music under the voice. Save `out/strip.png` copies to `docs/notes/phase2/`.
+- [x] **Step 3:** (a second channel with `vi` was used) Switch the channel to `content.language = vi` at the channel layer and run once. Confirm the Vietnamese voice, script, trends and captions. Switch back.
+- [ ] **Step 4:** (no key part done; needs a key) With no Pexels key → a video with no images; set the key → images appear.
 - [ ] **Step 5:** Tick every Phase 2 checkbox in [roadmap.md](roadmap.md) with evidence. Run superpowers:requesting-code-review on the phase and fix the findings. Set the status to "xong". Commit and push: `docs: phase 2 accepted`.
-- [ ] **Step 6:** Write the Phase 3 detailed plan (superpowers:writing-plans) using the roadmap's Phase 3 criteria and what Phases 1–2 taught.
+- [x] **Step 6:** Write the Phase 3 detailed plan (superpowers:writing-plans) using the roadmap's Phase 3 criteria and what Phases 1–2 taught.

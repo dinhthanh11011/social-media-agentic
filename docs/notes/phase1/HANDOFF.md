@@ -1,6 +1,6 @@
 # Phase 1 handoff — resume here
 
-Last update: 2026-12-25 22:5x (Asia/Ho_Chi_Minh). Branch: `phase1-foundation`. `main` holds spec + plans only.
+Last update: 2026-12-26 01:4x (Asia/Ho_Chi_Minh). Branch: `phase1-foundation`. `main` holds spec + plans only.
 
 ## How to resume ("làm tiếp")
 1. Read: spec `docs/superpowers/specs/2026-12-25-social-media-agentic-design.md`,
@@ -13,7 +13,9 @@ Last update: 2026-12-25 22:5x (Asia/Ho_Chi_Minh). Branch: `phase1-foundation`. `
 - Tasks 1–13: complete (see ledger). Studio UI was redesigned in the same change; rules in `docs/notes/studio-ui.md`,
   screenshots `docs/notes/phase1/ui-*.png`.
 - Task 14: complete; review findings fixed. Only open item: bootstrap on a clean machine.
-- Phase 2 is in progress: see `git log` and the checkboxes in `docs/superpowers/plans/2026-12-25-phase2-video-pipeline.md`.
+- Phase 2: built and run end to end (3 en + 1 vi videos, sheets in `docs/notes/phase2/`). Open: someone listens to the videos, a Pexels key, and
+  the cost ($1.60-1.82 per video against a $1 limit; see the roadmap).
+- Next: `docs/superpowers/plans/2026-12-26-phase3-review-publish.md`. Its Task 6 needs the user's decision first (official APIs or a browser).
 
 ## Not checked by hand
 Automatic clicking is blocked on this Mac (no Accessibility permission), so buttons were not clicked. The calls behind
