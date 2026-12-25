@@ -1,9 +1,13 @@
 """Workflow definitions: YAML <-> WorkflowDef, DAG validation, versioned storage."""
+import logging
 import sqlite3
 from pathlib import Path
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+
+log = logging.getLogger("sma.workflow")
 
 
 class WorkflowError(Exception):
@@ -112,7 +116,11 @@ class WorkflowRepo:
     def seed_from_dir(self, path: Path, known_types: set[str]) -> None:
         for f in sorted(path.glob("*.yaml")):
             text = f.read_text()
-            name = parse_yaml(text, known_types).name
+            try:
+                name = parse_yaml(text, known_types).name
+            except WorkflowError as e:
+                log.error("skipping %s: %s", f.name, e)
+                continue
             seen = self.conn.execute("select 1 from workflow where name=? and yaml=?", (name, text)).fetchone()
             if not seen:
                 self.save(text, known_types)

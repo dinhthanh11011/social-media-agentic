@@ -82,3 +82,11 @@ def test_seed_does_not_override_user_edit(conn):
     repo.seed_from_dir(paths.workflows_dir(), TYPES)
     _, wf = repo.current("demo")
     assert wf.steps[-1].params["seconds"] == 9
+
+
+def test_seed_skips_invalid_file(conn, tmp_path):
+    (tmp_path / "bad.yaml").write_text("name: bad\nsteps:\n  - {id: a, type: unknown.type}\n")
+    (tmp_path / "ok.yaml").write_text("name: ok\nsteps:\n  - {id: a, type: demo.sleep}\n")
+    repo = WorkflowRepo(conn)
+    repo.seed_from_dir(tmp_path, TYPES)
+    assert [w["name"] for w in repo.list()] == ["ok"]

@@ -1,0 +1,184 @@
+"""PTY-backed terminals whose output is buffered and streamed to Studio."""
+import asyncio
+import fcntl
+import itertools
+import json
+import os
+import pty
+import struct
+import termios
+from pathlib import Path
+from typing import AsyncIterator
+
+from ..events import EventBus
+
+RING = 512 * 1024
+_ids = itertools.count(1)
+
+
+class Terminal:
+    def __init__(self, tid: str, title: str, argv: list[str], interactive: bool, bus: EventBus):
+        self.id, self.title, self.argv, self.interactive = tid, title, argv, interactive
+        self.bus = bus
+        self.buffer = bytearray()
+        self.proc: asyncio.subprocess.Process | None = None
+        self.master: int | None = None
+        self.exit_code: int | None = None
+        self._subs: list[asyncio.Queue] = []
+        self._closed = asyncio.Event()
+
+    def _feed(self, data: bytes | None) -> None:
+        if data:
+            self.buffer += data
+            if len(self.buffer) > RING:
+                del self.buffer[: len(self.buffer) - RING]
+        for q in self._subs:
+            q.put_nowait(data)
+
+    def write(self, data: bytes) -> None:
+        if not self.interactive:
+            raise PermissionError("terminal is read-only")
+        if self.master is not None:
+            os.write(self.master, data)
+
+    def resize(self, cols: int, rows: int) -> None:
+        if self.master is not None:
+            fcntl.ioctl(self.master, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+
+    async def wait(self) -> int:
+        await self._closed.wait()
+        return self.exit_code if self.exit_code is not None else -1
+
+    def close(self) -> None:
+        if self.proc and self.proc.returncode is None:
+            self.proc.terminate()
+
+    async def subscribe(self) -> AsyncIterator[bytes]:
+        q: asyncio.Queue = asyncio.Queue()
+        snapshot = bytes(self.buffer)
+        done = self._closed.is_set()
+        self._subs.append(q)
+        try:
+            if snapshot:
+                yield snapshot
+            if done:
+                return
+            while True:
+                data = await q.get()
+                if data is None:
+                    return
+                yield data
+        finally:
+            self._subs.remove(q)
+
+    def info(self) -> dict:
+        return {"id": self.id, "title": self.title, "interactive": self.interactive,
+                "running": not self._closed.is_set(), "exit_code": self.exit_code}
+
+
+class TerminalHub:
+    instance: "TerminalHub | None" = None
+
+    def __init__(self, bus: EventBus):
+        self.bus = bus
+        self.terms: dict[str, Terminal] = {}
+        TerminalHub.instance = self
+
+    async def open(self, argv: list[str], cwd: Path, env: dict, title: str, interactive: bool) -> Terminal:
+        t = Terminal(f"t{next(_ids)}", title, argv, interactive, self.bus)
+        master, slave = pty.openpty()
+        t.master = master
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+        full_env = {**os.environ, "TERM": "xterm-256color", **env}
+        t.proc = await asyncio.create_subprocess_exec(*argv, cwd=str(cwd), env=full_env, stdin=slave, stdout=slave,
+                                                      stderr=slave, start_new_session=True)
+        os.close(slave)
+        loop = asyncio.get_running_loop()
+
+        def on_read():
+            try:
+                data = os.read(master, 65536)
+            except OSError:
+                data = b""
+            if data:
+                t._feed(data)
+            else:
+                loop.remove_reader(master)
+                loop.create_task(self._finish(t))
+
+        loop.add_reader(master, on_read)
+        self.terms[t.id] = t
+        self.bus.publish("terminal.opened", t.info())
+        return t
+
+    async def _finish(self, t: Terminal) -> None:
+        t.exit_code = await t.proc.wait()
+        try:
+            os.close(t.master)
+        except OSError:
+            pass
+        t.master = None
+        t._closed.set()
+        t._feed(None)
+        self.bus.publish("terminal.closed", t.info())
+
+    def get(self, tid: str) -> Terminal | None:
+        return self.terms.get(tid)
+
+    def list(self) -> list[dict]:
+        return [t.info() for t in self.terms.values()]
+
+
+def mount_terminal_routes(app, state, deps, token_ok) -> None:
+    from fastapi import HTTPException, WebSocket, WebSocketDisconnect
+    from pydantic import BaseModel
+
+    from .. import paths
+
+    hub: TerminalHub = state.terminals
+
+    class TermIn(BaseModel):
+        kind: str = "claude"
+        cwd: str | None = None
+
+    @app.get("/terminals", dependencies=deps)
+    async def terminals():
+        return hub.list()
+
+    @app.post("/terminals", dependencies=deps)
+    async def new_terminal(b: TermIn):
+        if b.kind != "claude":
+            raise HTTPException(422, "only kind=claude is supported")
+        import shutil
+        exe = shutil.which("claude")
+        if not exe:
+            raise HTTPException(422, "claude CLI not found on PATH")
+        cwd = Path(b.cwd) if b.cwd else paths.repo_dir()
+        t = await hub.open([exe], cwd, {}, "Claude", interactive=True)
+        return t.info()
+
+    @app.websocket("/terminals/{tid}")
+    async def term_ws(ws: WebSocket, tid: str, token: str | None = None):
+        t = hub.get(tid)
+        if not token_ok(token) or t is None:
+            await ws.close(code=4401 if t else 4404)
+            return
+        await ws.accept()
+
+        async def pump_out():
+            async for chunk in t.subscribe():
+                await ws.send_bytes(chunk)
+            await ws.close()
+
+        out = asyncio.create_task(pump_out())
+        try:
+            while True:
+                msg = json.loads(await ws.receive_text())
+                if "input" in msg and t.interactive:
+                    t.write(msg["input"].encode())
+                elif "resize" in msg:
+                    t.resize(*msg["resize"])
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            out.cancel()
