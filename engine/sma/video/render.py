@@ -67,15 +67,13 @@ def newest_source(kit: Path) -> float:
     return max((f.stat().st_mtime for f in files if f.is_file()), default=0)
 
 
-async def kit_binary(slot: int = 0, kit: Path | None = None, log: Log | None = None) -> Path:
+async def kit_binary(slot: int = 0, log: Log | None = None) -> Path:
     """The kit binary of a render slot, rebuilt when its source is newer. Slots never share a build folder."""
-    kit = kit or kit_dir()
+    kit = kit_dir()
     target = cache_dir() / f"kit-target-{slot}"
     exe = target / "release" / "scene-kit"
     async with _build_locks.setdefault(target, asyncio.Lock()):
-        stamp = target / "built-from"
-        same = stamp.exists() and stamp.read_text() == str(kit)
-        if exe.exists() and exe.stat().st_mtime >= newest_source(kit) and (same or (not stamp.exists() and kit == kit_dir())):
+        if exe.exists() and exe.stat().st_mtime >= newest_source(kit):
             return exe
         cargo = shutil.which("cargo") or str(Path.home() / ".cargo" / "bin" / "cargo")
         if not Path(cargo).exists():
@@ -88,7 +86,6 @@ async def kit_binary(slot: int = 0, kit: Path | None = None, log: Log | None = N
         await run(cargo, "build", "--release", "--quiet", cwd=kit,
                   env={"CARGO_TARGET_DIR": str(target), "CARGO_HTTP_MULTIPLEXING": "false"})
         os.utime(exe)
-        stamp.write_text(str(kit))
         return exe
 
 

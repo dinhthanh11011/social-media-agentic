@@ -4,8 +4,8 @@
         "content": {
             "language": "en",
             "words_per_second": {
-                "en": 2.6,
-                "vi": 3.0
+                "en": 3.0,
+                "vi": 3.9
             }
         },
         "autonomy": {
@@ -53,11 +53,18 @@
         "video": {
             "min_seconds": 60,
             "max_seconds": 90,
+            "formats": [
+                "9x16"
+            ],
             "render_mode": "auto",
-            "tts_provider": "edge",
+            "tts_provider": "auto",
             "voice": {
                 "en": "en-US-AndrewNeural",
                 "vi": "vi-VN-HoaiMyNeural"
+            },
+            "local_voice": {
+                "en": "am_michael",
+                "vi": "Mai Anh"
             },
             "tts_rate": "+8%",
             "music": true,
@@ -69,6 +76,7 @@
         "research": {
             "sources": [
                 "google_trends",
+                "wikipedia",
                 "reddit",
                 "news"
             ],

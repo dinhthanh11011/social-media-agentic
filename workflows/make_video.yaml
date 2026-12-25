@@ -1,0 +1,16 @@
+name: make_video
+description: One short video from idea to finished post, for a channel. Start it with topic_pick.topic to choose the subject yourself.
+steps:
+  - {id: trend_scan, type: trend_scan, params: {limit: 30}}
+  - {id: topic_pick, type: topic_pick, needs: [trend_scan], slot: agents, retries: 1}
+  - {id: research_facts, type: research_facts, needs: [topic_pick], slot: agents, retries: 1}
+  - {id: script, type: script, needs: [topic_pick, research_facts], slot: agents, retries: 1}
+  - {id: storyboard, type: storyboard, needs: [script, research_facts], slot: agents, retries: 1}
+  - {id: voice, type: voice, needs: [script], retries: 1}
+  - {id: captions, type: captions, needs: [voice]}
+  - {id: visuals, type: visuals, needs: [script, storyboard], slot: agents, retries: 1}
+  - {id: music, type: music, needs: [topic_pick], retries: 1}
+  - {id: scenes_bespoke, type: scenes_bespoke, needs: [topic_pick, script, captions, visuals], slot: agents}
+  - {id: render, type: render, needs: [captions, visuals, music, scenes_bespoke], slot: renders, retries: 1}
+  - {id: qc, type: qc, needs: [script, storyboard, research_facts, render], slot: agents, retries: 1}
+  - {id: caption_post, type: caption_post, needs: [topic_pick, script, visuals, music, render, qc], slot: agents, retries: 1, gate: "config:autonomy.publish_mode=review"}

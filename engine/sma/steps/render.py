@@ -11,9 +11,8 @@ from .common import channel, project
 async def render(ctx: StepContext) -> dict:
     p, ch, formats = project(ctx), channel(ctx), list(dict.fromkeys(ctx.config.video.formats))
     kit.write_brand(p, ch.name, ch.brand, ctx.config.content.language)
-    own = ctx.inputs.get("scenes_bespoke", {}).get("kit_dir")
-    slot = ctx.slot_index or 0
-    exe = await kit.kit_binary(slot, Path(own) if own else None, ctx.log)
+    own = ctx.inputs.get("scenes_bespoke", {}).get("kit_exe")
+    exe = Path(own) if own and Path(own).exists() else await kit.kit_binary(ctx.slot_index or 0, ctx.log)
     for old in p.out_dir.glob("video*.mp4"):
         old.unlink()
     videos, loop = {}, asyncio.get_running_loop()

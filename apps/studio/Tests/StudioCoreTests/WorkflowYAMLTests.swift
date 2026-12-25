@@ -19,4 +19,13 @@ final class WorkflowYAMLTests: XCTestCase {
         XCTAssertTrue(yaml.contains(#"{"enabled":false,"gate":true,"id":"b","needs":["a"],"params":{},"retries":2,"slot":"renders","type":"demo.sleep"}"#))
         XCTAssertFalse(yaml.contains("\"slot\":null"))
     }
+
+    func testApprovalRuleSurvivesEditing() {
+        let def: JSONValue = .object(["steps": .array([.object(["id": "post", "type": "caption_post",
+                                                                "gate": "config:autonomy.publish_mode=review"])])])
+        var steps = EditableStep.from(def: def)
+        XCTAssertTrue(WorkflowYAML.emit(name: "w", description: "", steps: steps).contains(#""gate":"config:autonomy.publish_mode=review""#))
+        steps[0].gateRule = nil
+        XCTAssertTrue(WorkflowYAML.emit(name: "w", description: "", steps: steps).contains(#""gate":false"#))
+    }
 }

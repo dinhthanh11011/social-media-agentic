@@ -1,5 +1,6 @@
 import QuickLook
 import StudioCore
+import AVKit
 import SwiftUI
 
 /// One run: summary and pipeline on top, steps in the middle, the selected step's log and files below.
@@ -195,7 +196,14 @@ struct StepDetail: View {
     /// Live lines already included in `history`.
     @State private var seen = 0
 
-    private var files: [Artifact] { (model.store.artifacts[runId] ?? []).filter { $0.stepRunId == step.id } }
+    /// A step that ran again wrote the same files again: only the newest entry of a path is shown.
+    private var files: [Artifact] {
+        let all = (model.store.artifacts[runId] ?? []).filter { $0.stepRunId == step.id }
+        let newest = Dictionary(all.map { ($0.path, $0.id) }, uniquingKeysWith: max)
+        return all.filter { newest[$0.path] == $0.id }
+    }
+    private var videos: [Artifact] { files.filter { $0.kind == "video" } }
+    private var script: Script? { step.outputJson.flatMap { try? JSONDecoder().decode(Script.self, from: Data($0.utf8)) } }
     private var terminal: String? { model.store.stepTerminals["\(runId)/\(step.stepId)"] }
     private var lines: [String] { history + (model.store.logs[step.id] ?? []).dropFirst(seen) }
 
@@ -258,11 +266,25 @@ struct StepDetail: View {
     }
 
     private var fileList: some View {
+        HStack(spacing: 0) {
+            if !videos.isEmpty {
+                VideoPreview(videos: videos).frame(minWidth: 240, maxWidth: 420)
+                Divider()
+            }
+            rows
+        }
+    }
+
+    private var rows: some View {
         List(files) { a in
             let url = URL(fileURLWithPath: a.path)
             HStack {
                 Button { preview = url } label: {
-                    Label(a.label.isEmpty ? url.lastPathComponent : a.label, systemImage: icon(a.kind))
+                    Label {
+                        Text(a.label.isEmpty ? url.lastPathComponent : a.label)
+                    } icon: {
+                        if a.kind == "image" { Thumbnail(url: url) } else { Image(systemName: icon(a.kind)) }
+                    }
                         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).help("Preview")
@@ -278,8 +300,11 @@ struct StepDetail: View {
     private var output: some View {
         let text = Self.pretty(step.outputJson)
         return ScrollView {
-            Text(text).font(.callout.monospaced()).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
+            Group {
+                if let script { ScriptText(script: script) } else { Text(text).font(.callout.monospaced()) }
+            }
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
         }
         .overlay { if text.isEmpty { empty("This step has no output.") } }
     }
@@ -302,5 +327,68 @@ struct StepDetail: View {
         case "dir": "folder"
         default: "doc.text"
         }
+    }
+}
+
+/// Plays the finished video in the shape the user picks.
+private struct VideoPreview: View {
+    let videos: [Artifact]
+    @State private var chosen: String?
+    @State private var player = AVPlayer()
+
+    private var path: String { chosen.flatMap { c in videos.first { $0.path == c }?.path } ?? videos[0].path }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            VideoPlayer(player: player)
+            if videos.count > 1 {
+                Picker("Shape", selection: Binding(get: { path }, set: { chosen = $0 })) {
+                    ForEach(videos) { Text(ConfigCatalog.choice($0.label)).tag($0.path) }
+                }
+                .pickerStyle(.segmented).labelsHidden()
+            }
+        }
+        .padding(12)
+        // The id changes with every new render, even when the path stays the same.
+        .task(id: videos.first { $0.path == path }?.id) {
+            player.replaceCurrentItem(with: AVPlayerItem(url: URL(fileURLWithPath: path)))
+        }
+        .onDisappear { player.pause() }
+    }
+}
+
+private struct Thumbnail: View {
+    let url: URL
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image { Image(nsImage: image).resizable().scaledToFill() } else { Image(systemName: "photo") }
+        }
+        .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 5))
+        .task(id: url) {
+            let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 120] as CFDictionary
+            guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
+                  let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options) else { return }
+            image = NSImage(cgImage: cg, size: .zero)
+        }
+    }
+}
+
+/// The spoken script, scene by scene, instead of its JSON.
+private struct ScriptText: View {
+    let script: Script
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(script.title).font(.title3.weight(.semibold))
+            ForEach(Array(script.scenes.enumerated()), id: \.offset) { i, scene in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Scene \(i + 1), \(scene.beat)").font(.callout).foregroundStyle(.secondary)
+                    Text(scene.lines.map(\.say).joined(separator: " "))
+                }
+            }
+        }
+        .frame(maxWidth: 620, alignment: .leading)
     }
 }

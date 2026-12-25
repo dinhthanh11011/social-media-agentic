@@ -1,7 +1,7 @@
 import Foundation
 
 public struct ConfigField: Identifiable, Equatable, Sendable {
-    public enum Kind: Equatable, Sendable { case bool, int, double, string, enumeration([String]), stringList, numberList, map(numeric: Bool), json }
+    public enum Kind: Equatable, Sendable { case bool, int, double, string, enumeration([String]), choices([String]), stringList, numberList, map(numeric: Bool), json }
     public var id: String { key }
     public let key: String
     public let group: String
@@ -51,6 +51,7 @@ public enum ConfigForm {
         case "number": return .double
         case "string": return .string
         case "array":
+            if let e = p["items"]?["enum"]?.arrayValue { return .choices(e.compactMap(\.stringValue)) }
             switch p["items"]?["type"]?.stringValue {
             case "string": return .stringList
             case "number", "integer": return .numberList

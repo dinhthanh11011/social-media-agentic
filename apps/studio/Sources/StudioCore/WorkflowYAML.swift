@@ -7,6 +7,8 @@ public struct EditableStep: Identifiable, Equatable, Sendable {
     public var needs: [String]
     public var params: JSONValue
     public var gate: Bool
+    /// "config:<setting>=<value>": the engine asks for approval only while the setting has that value.
+    public var gateRule: String?
     public var enabled: Bool
     public var retries: Int
     public var slot: String?
@@ -16,6 +18,7 @@ public struct EditableStep: Identifiable, Equatable, Sendable {
             EditableStep(id: s["id"]?.stringValue ?? "", type: s["type"]?.stringValue ?? "",
                          needs: s["needs"]?.arrayValue?.compactMap(\.stringValue) ?? [],
                          params: s["params"] ?? .object([:]), gate: s["gate"]?.boolValue ?? false,
+                         gateRule: s["gate"]?.stringValue,
                          enabled: s["enabled"]?.boolValue ?? true, retries: s["retries"]?.intValue ?? 0,
                          slot: s["slot"]?.stringValue)
         }
@@ -23,7 +26,7 @@ public struct EditableStep: Identifiable, Equatable, Sendable {
 
     var json: JSONValue {
         var o: [String: JSONValue] = ["id": .string(id), "type": .string(type), "needs": .array(needs.map { .string($0) }),
-                                      "params": params, "gate": .bool(gate), "enabled": .bool(enabled),
+                                      "params": params, "gate": gateRule.map { .string($0) } ?? .bool(gate), "enabled": .bool(enabled),
                                       "retries": .number(Double(retries))]
         if let slot, !slot.isEmpty { o["slot"] = .string(slot) }
         return .object(o)

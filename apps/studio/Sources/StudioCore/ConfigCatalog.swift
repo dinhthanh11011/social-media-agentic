@@ -52,9 +52,11 @@ public enum ConfigCatalog {
         "limits.browsers": .init("Browsers at once", "Browser sessions open at the same time."),
         "video.min_seconds": .init("Shortest video", "Seconds."),
         "video.max_seconds": .init("Longest video", "Seconds."),
-        "video.render_mode": .init("Scene style", "Kit fills ready-made scenes. Bespoke writes new ones. Auto decides per scene."),
-        "video.tts_provider": .init("Voice service", "Edge is free. Gemini needs an API key."),
-        "video.voice": .init("Voice", "Voice name for each language."),
+        "video.formats": .init("Frame shapes", "One video is made in every shape you pick. The first one is reviewed."),
+        "video.render_mode": .init("Scene style", "Kit uses ready-made scenes. Bespoke has an agent draw the opening, for about a dollar more. Auto draws it only while the budget allows."),
+        "video.tts_provider": .init("Voice service", "Automatic uses the voice on this Mac for Vietnamese and Edge for English. If one fails, the other speaks."),
+        "video.voice": .init("Edge voice", "Online voice for each language."),
+        "video.local_voice": .init("Voice on this Mac", "Kokoro voice for English, VieNeu voice for Vietnamese. Install with scripts/install-voices.sh."),
         "video.tts_rate": .init("Voice speed", "Relative speed, such as +8%."),
         "video.music": .init("Background music", "Add music under the voice."),
         "video.visual_sources": .init("Pictures from", "Where scene pictures come from."),
@@ -83,7 +85,8 @@ public enum ConfigCatalog {
     static let position = Dictionary(uniqueKeysWithValues: ordered.enumerated().map { ($1.key, $0) })
 
     static let choices: [String: String] = [
-        "en": "English", "vi": "Tiếng Việt", "claude_cli": "Claude CLI login", "api_key": "API key",
+        "en": "English", "vi": "Tiếng Việt", "9x16": "9:16 TikTok, Shorts, Reels", "16x9": "16:9 YouTube", "1x1": "1:1 square", "4x5": "4:5 Instagram feed",
+        "auto": "Automatic", "local": "This Mac", "edge": "Edge (online)", "claude_cli": "Claude CLI login", "api_key": "API key",
         "downgrade_models": "Use cheaper models", "propose": "Ask me first", "api": "Official API",
     ]
     public static func choice(_ raw: String) -> String { choices[raw] ?? Naming.humanize(raw) }

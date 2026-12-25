@@ -376,6 +376,20 @@
                     "title": "Max Seconds",
                     "type": "integer"
                 },
+                "formats": {
+                    "items": {
+                        "enum": [
+                            "9x16",
+                            "16x9",
+                            "1x1",
+                            "4x5"
+                        ],
+                        "type": "string"
+                    },
+                    "minItems": 1,
+                    "title": "Formats",
+                    "type": "array"
+                },
                 "render_mode": {
                     "default": "auto",
                     "enum": [
@@ -387,10 +401,11 @@
                     "type": "string"
                 },
                 "tts_provider": {
-                    "default": "edge",
+                    "default": "auto",
                     "enum": [
+                        "auto",
                         "edge",
-                        "gemini"
+                        "local"
                     ],
                     "title": "Tts Provider",
                     "type": "string"
@@ -402,8 +417,16 @@
                     "title": "Voice",
                     "type": "object"
                 },
+                "local_voice": {
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "title": "Local Voice",
+                    "type": "object"
+                },
                 "tts_rate": {
                     "default": "+8%",
+                    "pattern": "^[+-]\\d{1,2}%$",
                     "title": "Tts Rate",
                     "type": "string"
                 },

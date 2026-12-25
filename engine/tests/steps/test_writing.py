@@ -12,7 +12,7 @@ from .test_research import FACTS, TOPIC
 
 LINE = {"say": "salt stays in the sea forever"}  # 6 words
 SCRIPT = {"title": "T", "scenes": [
-    {"beat": b, "lines": [LINE] * n} for b, n in [("hook", 2), ("raise", 4), *[("step", 4)] * 4, ("turn", 4), ("payoff", 3), ("close", 2)]]}
+    {"beat": b, "lines": [LINE] * n} for b, n in [("hook", 2), ("raise", 4), *[("step", 4)] * 4, ("turn", 4), ("payoff", 4), ("close", 2)]]}
 EDIT = {"notes": ["tighter hook"], **SCRIPT}
 INPUTS = {"topic_pick": TOPIC, "research_facts": FACTS, "script": SCRIPT}
 FACT = {"template": "fact_card", "chap": ["01", "Cause"], "data": {"title": "Rain", "body": "It dissolves rock"}}
@@ -53,7 +53,7 @@ async def test_script_length_guard(make_ctx, agent):
         s["lines"] = s["lines"][:1]
     agent.answers = [SCRIPT, short, EDIT]
     await writing.script(make_ctx("script", INPUTS))
-    assert "54 spoken words, about 21 seconds" in agent.calls[2]["prompt"]
+    assert "54 spoken words, about 18 seconds" in agent.calls[2]["prompt"]
 
 
 async def test_feedback_repairs_the_last_version(make_ctx, agent):

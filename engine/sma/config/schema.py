@@ -10,7 +10,7 @@ class _G(BaseModel):
 
 class Content(_G):
     language: Literal["en", "vi"] = "en"
-    words_per_second: dict[str, float] = Field(default_factory=lambda: {"en": 2.6, "vi": 3.0})
+    words_per_second: dict[str, float] = Field(default_factory=lambda: {"en": 3.0, "vi": 3.9})
 
 
 class Autonomy(_G):
@@ -59,11 +59,11 @@ class Video(_G):
     min_seconds: int = Field(60, ge=5)
     max_seconds: int = Field(90, ge=5)
     formats: list[Literal["9x16", "16x9", "1x1", "4x5"]] = Field(default_factory=lambda: ["9x16"], min_length=1)
-    render_mode: Literal["kit", "bespoke", "auto"] = "auto"
+    render_mode: Literal["kit", "bespoke", "auto"] = "kit"
     tts_provider: Literal["auto", "edge", "local"] = "auto"
     voice: dict[str, str] = Field(
         default_factory=lambda: {"en": "en-US-AndrewNeural", "vi": "vi-VN-HoaiMyNeural"})
-    local_voice: dict[str, str] = Field(default_factory=lambda: {"en": "am_michael", "vi": "Hải Đăng"})
+    local_voice: dict[str, str] = Field(default_factory=lambda: {"en": "am_michael", "vi": "Mai Anh"})
     tts_rate: str = Field("+8%", pattern=r"^[+-]\d{1,2}%$")
     music: bool = True
     visual_sources: Literal["ai_image", "stock", "both", "none"] = "both"

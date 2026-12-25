@@ -1,0 +1,82 @@
+"""An agent draws the opening scene for this one video. Costs about a dollar and some minutes, so it is a setting.
+
+It works in a copy of the kit inside the run folder. Whatever goes wrong, the ready-made hook stays."""
+import asyncio
+import json
+import shutil
+from pathlib import Path
+
+from ..agents import json_agent
+from ..agents.claude_cli import ClaudeSession
+from ..agents.terminals import TerminalHub
+from ..video import render as kit
+from ..workflow.errors import StepFailed
+from ..workflow.steps import StepContext, step_type
+from .common import channel, project
+from .writing import script_text
+
+CHECK = """#!/bin/bash
+# Builds this copy of the kit and draws the opening scene.
+set -e
+cd "$(dirname "$0")"
+CARGO_TARGET_DIR="$PWD/../kit-target" CARGO_HTTP_MULTIPLEXING=false {cargo} build --release --quiet 2>&1 | grep -E -A12 '^error' | head -60 || true
+[ "${{PIPESTATUS[0]}}" = 0 ]
+cp ../kit-target/release/scene-kit scene-kit
+rm -rf look
+./scene-kit frame 0s 1s 2.5s -o look {args}
+"""
+
+
+@step_type("scenes_bespoke")
+async def scenes_bespoke(ctx: StepContext) -> dict:
+    mode, p = ctx.config.video.render_mode, project(ctx)
+    if mode == "kit":
+        return {}
+    spent = ctx.conn.execute("select coalesce(sum(usd),0) s from cost_entry where run_id=?", (ctx.run_id,)).fetchone()["s"]
+    if mode == "auto" and spent > ctx.config.budget.per_video_cap_usd * 0.4:
+        await ctx.log("keeping the ready-made hook: too little of this video's budget is left for drawing one")
+        return {}
+    home, target = ctx.run_dir / "kit", ctx.run_dir / "kit-target"
+    ready = json.loads(p.scenes.read_text())
+    try:
+        exe = await _draw(ctx, home, target, ready)
+    except StepFailed as e:
+        await ctx.log(f"keeping the ready-made hook: {e}")
+        p.write_json(p.scenes, ready)
+        return {"fallback": True}
+    finally:
+        await asyncio.to_thread(shutil.rmtree, target, True)
+    return {"kit_exe": str(exe)}
+
+
+async def _draw(ctx: StepContext, home: Path, target: Path, ready: list[dict]) -> Path:
+    p, hub, script, topic = project(ctx), TerminalHub.instance, ctx.inputs["script"], ctx.inputs["topic_pick"]
+    if hub is None:
+        raise StepFailed("terminal hub not running")
+    await kit.kit_binary(0, ctx.log)
+    for d in (home, target):
+        shutil.rmtree(d, ignore_errors=True)
+    shutil.copytree(kit.kit_dir(), home, ignore=shutil.ignore_patterns("target", "fixtures", "frames", "out"))
+    await kit.run("cp", "-c", "-R", kit.cache_dir() / "kit-target-0", target, cwd=home)
+    kit.write_brand(p, channel(ctx).name, channel(ctx).brand, ctx.config.content.language)
+    p.write_json(p.scenes, [{**ready[0], "template": "custom"}, *ready[1:]])
+    check, args = home / "check.sh", " ".join(f"'{a}'" for a in kit.inputs(p, "9x16") if "music" not in a and not a.endswith(".mp3"))
+    check.write_text(CHECK.format(cargo=shutil.which("cargo") or Path.home() / ".cargo/bin/cargo", args=args))
+    check.chmod(0o755)
+    before = {f: f.read_bytes() for f in home.rglob("*.rs") if f.name != "custom.rs"}
+    prompt = json_agent.render("bespoke_hook", {
+        "topic": topic["topic"], "angle": topic["angle"], "data": json.dumps(ready[0]["data"], ensure_ascii=False),
+        "said": script_text({"scenes": script["scenes"][:1]}), "seconds": round(p.read_json(p.vo)[0]["dur"], 1)})
+    await ClaudeSession(hub, prompt, home, json_agent.model_for(ctx, "bespoke_hook"),
+                        ["Read", "Edit(src/templates/custom.rs)", "Write(src/templates/custom.rs)", "Bash(./check.sh)"],
+                        title=f"run {ctx.run_id} · opening scene").run(ctx)
+    if any(not f.exists() or f.read_bytes() != b for f, b in before.items()) or check.read_text().split("\n", 1)[0] != "#!/bin/bash":
+        raise StepFailed("the agent changed more than its own scene")
+    out = await kit.run(check, cwd=home)
+    exe = home / "scene-kit"
+    look = await kit.run(exe, "inspect", *kit.inputs(p, "9x16"), cwd=p.root)
+    if "no problems found" not in look:
+        raise StepFailed(f"the drawn scene has problems: {(look or out).strip()[-400:]}")
+    for f in sorted((home / "look").glob("*.png")):
+        await ctx.artifact(f, "image", f"opening {f.stem}")
+    return exe

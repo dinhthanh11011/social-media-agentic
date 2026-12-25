@@ -168,3 +168,11 @@ public struct LogLine: Codable, Identifiable, Sendable {
     public var ts: String
     public var line: String
 }
+
+/// Output of the `script` step.
+public struct Script: Decodable, Equatable, Sendable {
+    public struct Line: Decodable, Equatable, Sendable { public let say: String }
+    public struct Scene: Decodable, Equatable, Sendable { public let beat: String; public let lines: [Line] }
+    public let title: String
+    public let scenes: [Scene]
+}

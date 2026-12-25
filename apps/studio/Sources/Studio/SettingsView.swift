@@ -186,6 +186,17 @@ struct ConfigFieldRow: View {
                 ForEach(options, id: \.self) { Text(ConfigCatalog.choice($0)).tag($0) }
             }
             .labelsHidden().fixedSize()
+        case .choices(let options):
+            let chosen = (field.value.arrayValue ?? []).compactMap(\.stringValue)
+            Menu(chosen.map(ConfigCatalog.choice).joined(separator: ", ")) {
+                ForEach(options, id: \.self) { o in
+                    Toggle(ConfigCatalog.choice(o), isOn: Binding(get: { chosen.contains(o) }, set: { on in
+                        onSet(.array((on ? chosen + [o] : chosen.filter { $0 != o }).map { .string($0) }))
+                    }))
+                    .disabled(chosen == [o])
+                }
+            }
+            .fixedSize()
         case .int:
             CommitField(title: title, value: field.value.display, width: 70) { t in
                 guard let v = Int(t) else { return onInvalid("Enter a whole number.") }

@@ -184,8 +184,16 @@ struct StepEditorRow: View {
                 Text(Naming.humanize(step.id)).foregroundStyle(step.enabled ? .primary : .secondary)
                 Text(step.enabled ? step.type : "Off").foregroundStyle(.secondary)
                 Spacer()
-                Toggle("Ask for approval", isOn: $step.gate).toggleStyle(.checkbox).disabled(!step.enabled)
-                    .help("Pause after this step until you approve it")
+                if step.gateRule != nil {
+                    Menu("Approval follows settings") {
+                        Button("Always ask") { step.gateRule = nil; step.gate = true }
+                        Button("Never ask") { step.gateRule = nil; step.gate = false }
+                    }
+                    .fixedSize().disabled(!step.enabled).help("Asks while Publishing is set to Review in Settings")
+                } else {
+                    Toggle("Ask for approval", isOn: $step.gate).toggleStyle(.checkbox).disabled(!step.enabled)
+                        .help("Pause after this step until you approve it")
+                }
             }
             .padding(.vertical, 3)
         }
