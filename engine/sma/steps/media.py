@@ -25,13 +25,12 @@ def change_rate(rate: str, factor: float) -> str:
 @step_type("voice")
 async def voice(ctx: StepContext) -> dict:
     v, p = ctx.config.video, project(ctx).ensure()
-    lang = ctx.config.content.language
     lines = [" ".join(say for say, _ in scene) if scene else None for scene in p.read_json(p.chunks)]
-    tts, name = await get_tts(ctx.config, ctx.log), v.voice[lang]
+    tts = get_tts(ctx.config, ctx.log)
 
     async def speak(rate: str):
         shutil.rmtree(p.vo_dir, ignore_errors=True)
-        r = await tts.synthesize(lines, name, rate, p.vo_dir)
+        r = await tts.synthesize(lines, rate, p.vo_dir)
         return r, sum(x["dur"] for x in r.vo)
 
     res, total = await speak(v.tts_rate)
@@ -56,8 +55,8 @@ async def voice(ctx: StepContext) -> dict:
     for x in res.vo:
         await ctx.artifact(p.vo_dir / x["wav"], "audio", f"scene {x['i']}")
     spoken = sum(len(w) for w in res.words.values())
-    await ctx.log(f"{tts.name} {name}: {total:.1f} s, {spoken / total:.2f} words a second")
-    return {"duration": round(total, 2), "provider": tts.name, "voice": name, "words_per_second": round(spoken / total, 2)}
+    await ctx.log(f"{tts.name} {tts.voice}: {total:.1f} s, {spoken / total:.2f} words a second")
+    return {"duration": round(total, 2), "provider": tts.name, "voice": tts.voice, "words_per_second": round(spoken / total, 2)}
 
 
 @step_type("captions")

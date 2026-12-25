@@ -60,10 +60,11 @@ class Video(_G):
     max_seconds: int = Field(90, ge=5)
     formats: list[Literal["9x16", "16x9", "1x1", "4x5"]] = Field(default_factory=lambda: ["9x16"], min_length=1)
     render_mode: Literal["kit", "bespoke", "auto"] = "auto"
-    tts_provider: Literal["edge", "gemini"] = "edge"
+    tts_provider: Literal["auto", "edge", "local"] = "auto"
     voice: dict[str, str] = Field(
         default_factory=lambda: {"en": "en-US-AndrewNeural", "vi": "vi-VN-HoaiMyNeural"})
-    tts_rate: str = "+8%"
+    local_voice: dict[str, str] = Field(default_factory=lambda: {"en": "am_michael", "vi": "Hải Đăng"})
+    tts_rate: str = Field("+8%", pattern=r"^[+-]\d{1,2}%$")
     music: bool = True
     visual_sources: Literal["ai_image", "stock", "both", "none"] = "both"
     characters: Literal["off", "recurring"] = "off"

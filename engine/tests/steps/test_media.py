@@ -21,12 +21,12 @@ from .test_writing import BOARD, INPUTS, SCRIPT
 
 
 class FakeTTS:
-    name = "fake"
+    name, voice = "fake", "v"
 
     def __init__(self, seconds):
         self.seconds, self.rates = seconds, []
 
-    async def synthesize(self, lines, voice, rate, out_dir):
+    async def synthesize(self, lines, rate, out_dir):
         out_dir.mkdir(parents=True, exist_ok=True)
         self.rates.append(rate)
         sec = self.seconds / len(lines) * 1.08 / (1 + int(rate[:-1]) / 100)
@@ -44,9 +44,7 @@ def voiced(make_ctx, monkeypatch):
     def go(seconds, **kw):
         ctx, tts = make_ctx("voice", INPUTS, **kw), FakeTTS(seconds)
 
-        async def get(cfg, log):
-            return tts
-        monkeypatch.setattr(media, "get_tts", get)
+        monkeypatch.setattr(media, "get_tts", lambda cfg, log: tts)
         project(ctx).write_json(project(ctx).chunks, [[["salt stays here", "Salt stays"], ["for ever", "for ever"]]] * 3)
         return ctx, tts
     return go
