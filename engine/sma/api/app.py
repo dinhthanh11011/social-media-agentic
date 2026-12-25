@@ -1,4 +1,5 @@
 """HTTP + WebSocket API (127.0.0.1 only, bearer token)."""
+import asyncio
 import hmac
 import json
 import os
@@ -136,7 +137,8 @@ def create_app(state: EngineState) -> FastAPI:
 
     @app.get("/health")
     async def health():
-        return {"ok": True, "version": __version__, "pid": os.getpid()}
+        last = conn.execute("select coalesce(max(id),0) i from event_log").fetchone()["i"]
+        return {"ok": True, "version": __version__, "pid": os.getpid(), "last_event_id": last}
 
     # ---- entities ----
     @app.get("/platforms", dependencies=A)
@@ -258,7 +260,13 @@ def create_app(state: EngineState) -> FastAPI:
             s["needs"], s["gate"], s["enabled"] = (d.needs, d.gate, d.enabled) if d else ([], False, True)
         cost = conn.execute("select coalesce(sum(usd),0) s from cost_entry where run_id=?", (rid,)).fetchone()["s"]
         arts = [_row(a) for a in conn.execute("select * from artifact where run_id=? order by id", (rid,))]
-        return {"run": _row(r) | {"cost_usd": cost}, "steps": steps, "artifacts": arts}
+        terms = {}
+        for e in conn.execute("select payload_json from event_log where type='step.terminal' "
+                              "and json_extract(payload_json,'$.run_id')=? order by id", (rid,)):
+            p = json.loads(e["payload_json"])
+            if state.terminals is not None and state.terminals.get(p["terminal_id"]):
+                terms[p["step_id"]] = p["terminal_id"]
+        return {"run": _row(r) | {"cost_usd": cost}, "steps": steps, "artifacts": arts, "terminals": terms}
 
     @app.post("/runs", dependencies=A)
     async def start_run(b: RunIn):
@@ -330,11 +338,22 @@ def create_app(state: EngineState) -> FastAPI:
             await ws.close(code=4401)
             return
         await ws.accept()
-        try:
+
+        async def send():
+            # Tells the client it is connected, even when nothing happens for a while.
+            await ws.send_text(json.dumps({"id": 0, "ts": "", "type": "hello", "payload": {}}))
             async for ev in state.bus.subscribe(since_id):
                 await ws.send_text(json.dumps(ev.to_dict(), default=str))
-        except WebSocketDisconnect:
+
+        sender = asyncio.create_task(send())
+        try:
+            while True:  # receiving is the only way to notice that an idle client left
+                await ws.receive_text()
+        except (WebSocketDisconnect, RuntimeError):
             pass
+        finally:
+            sender.cancel()
+            await asyncio.gather(sender, return_exceptions=True)
 
     if state.terminals is not None:
         from ..agents.terminals import mount_terminal_routes

@@ -58,6 +58,12 @@ public final class EngineClient: @unchecked Sendable {
         (try? await request("GET", "/health") as JSONValue)?["ok"]?.boolValue == true
     }
 
+    /// The newest event of a reachable engine (0 when it does not say), or nil when it is offline.
+    public func lastEventId() async -> Int? {
+        guard let h = try? await request("GET", "/health") as JSONValue, h["ok"]?.boolValue == true else { return nil }
+        return h["last_event_id"]?.intValue ?? 0
+    }
+
     // entities
     public func platforms() async throws -> [Platform] { try await request("GET", "/platforms") }
     public func createPlatform(key: String, name: String) async throws -> Platform {

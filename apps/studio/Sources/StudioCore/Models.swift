@@ -83,6 +83,8 @@ public struct RunDetail: Codable, Sendable {
     public var run: Run
     public var steps: [StepRun]
     public var artifacts: [Artifact]
+    /// Agent terminals that are still open in the engine, by step id.
+    public var terminals: [String: String]?
 }
 
 public struct Platform: Codable, Identifiable, Sendable, Hashable {

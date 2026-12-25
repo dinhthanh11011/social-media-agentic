@@ -1,19 +1,22 @@
 """PTY-backed terminals whose output is buffered and streamed to Studio."""
 import asyncio
 import fcntl
-import itertools
 import json
 import os
 import pty
+import signal
 import struct
+import sys
 import termios
+import uuid
 from pathlib import Path
 from typing import AsyncIterator
 
 from ..events import EventBus
 
 RING = 512 * 1024
-_ids = itertools.count(1)
+KILL_AFTER = 5.0
+TTY_EXEC = Path(__file__).with_name("tty_exec.py")
 
 
 class Terminal:
@@ -25,6 +28,7 @@ class Terminal:
         self.master: int | None = None
         self.exit_code: int | None = None
         self._subs: list[asyncio.Queue] = []
+        self._unsent = bytearray()
         self._closed = asyncio.Event()
 
     def _feed(self, data: bytes | None) -> None:
@@ -39,7 +43,23 @@ class Terminal:
         if not self.interactive:
             raise PermissionError("terminal is read-only")
         if self.master is not None:
-            os.write(self.master, data)
+            idle = not self._unsent
+            self._unsent += data
+            if idle:
+                self._flush()
+
+    def _flush(self) -> None:
+        """Sends what the program can take now and the rest when it has read some; never blocks the event loop."""
+        loop = asyncio.get_running_loop()
+        try:
+            while self._unsent:
+                del self._unsent[: os.write(self.master, self._unsent[:4096])]
+        except BlockingIOError:
+            loop.add_writer(self.master, self._flush)
+            return
+        except OSError:
+            self._unsent.clear()
+        loop.remove_writer(self.master)
 
     def resize(self, cols: int, rows: int) -> None:
         if self.master is not None:
@@ -50,8 +70,17 @@ class Terminal:
         return self.exit_code if self.exit_code is not None else -1
 
     def close(self) -> None:
+        """Stops the program and everything it started; forced after KILL_AFTER seconds."""
         if self.proc and self.proc.returncode is None:
-            self.proc.terminate()
+            self._signal(signal.SIGTERM)
+            asyncio.get_running_loop().call_later(KILL_AFTER, self._signal, signal.SIGKILL)
+
+    def _signal(self, sig: int) -> None:
+        if self.proc.returncode is None:
+            try:
+                os.killpg(self.proc.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                pass
 
     async def subscribe(self) -> AsyncIterator[bytes]:
         q: asyncio.Queue = asyncio.Queue()
@@ -87,25 +116,30 @@ class TerminalHub:
     async def open(self, argv: list[str], cwd: Path, env: dict, title: str, interactive: bool,
                    size: tuple[int, int] = (160, 40)) -> Terminal:
         """`size` is (columns, rows)."""
-        t = Terminal(f"t{next(_ids)}", title, argv, interactive, self.bus)
+        t = Terminal(f"t-{uuid.uuid4().hex[:10]}", title, argv, interactive, self.bus)
         master, slave = pty.openpty()
         t.master = master
+        os.set_blocking(master, False)
         fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", size[1], size[0], 0, 0))
         full_env = {**os.environ, "TERM": "xterm-256color", **env}
-        t.proc = await asyncio.create_subprocess_exec(*argv, cwd=str(cwd), env=full_env, stdin=slave, stdout=slave,
-                                                      stderr=slave, start_new_session=True)
+        t.proc = await asyncio.create_subprocess_exec(
+            sys.executable, "-IS", str(TTY_EXEC), *argv, cwd=str(cwd), env=full_env, stdin=slave, stdout=slave,
+            stderr=slave, start_new_session=True)
         os.close(slave)
         loop = asyncio.get_running_loop()
 
         def on_read():
             try:
                 data = os.read(master, 65536)
+            except BlockingIOError:
+                return
             except OSError:
                 data = b""
             if data:
                 t._feed(data)
             else:
                 loop.remove_reader(master)
+                loop.remove_writer(master)
                 loop.create_task(self._finish(t))
 
         loop.add_reader(master, on_read)

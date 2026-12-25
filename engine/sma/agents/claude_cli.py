@@ -1,4 +1,5 @@
 """Runs the `claude` CLI headless (stream-json) inside a PTY terminal that Studio can watch."""
+import codecs
 import json
 import os
 import re
@@ -30,6 +31,10 @@ class AgentResult:
     cost_usd: float
     session_id: str
     terminal_id: str
+
+
+def _plain(line: str) -> str:
+    return ANSI.sub("", line).replace("\r", "")
 
 
 def parse_reset(text: str) -> datetime:
@@ -74,21 +79,27 @@ class ClaudeSession:
             env |= {"SMA_RUN_ID": str(ctx.run_id), "SMA_STEP_ID": ctx.step_id}
         self.cwd.mkdir(parents=True, exist_ok=True)
         term = await self.hub.open(self.argv(exe), self.cwd, env, self.title, interactive=False)
+        try:
+            return await self._follow(term, ctx)
+        finally:
+            term.close()  # a cancelled step must not leave claude working and spending
+
+    async def _follow(self, term, ctx) -> AgentResult:
         if ctx is not None:
             await ctx.log(f"agent terminal {term.id}: {self.title}")
             ctx.bus.publish("step.terminal", {"run_id": ctx.run_id, "step_id": ctx.step_id, "terminal_id": term.id})
         result: dict | None = None
         raw = ""
         pending = ""
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")  # a read can end inside a character
         async for chunk in term.subscribe():
-            text = ANSI.sub("", chunk.decode("utf-8", "replace")).replace("\r", "")
-            raw += text
-            pending += text
-            *lines, pending = pending.split("\n")
-            for line in lines:
+            *lines, pending = (pending + decoder.decode(chunk)).split("\n")
+            for line in map(_plain, lines):
+                raw += line + "\n"
                 result = await self._handle(line, ctx) or result
         if pending:
-            result = await self._handle(pending, ctx) or result
+            raw += _plain(pending)
+            result = await self._handle(_plain(pending), ctx) or result
         await term.wait()
         if result is None:
             if LIMIT.search(raw):

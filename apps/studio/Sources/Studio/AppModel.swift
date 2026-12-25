@@ -48,7 +48,14 @@ final class AppModel {
             }
         }
         guard let client else { return }
-        online = await client.health()
+        // The snapshot below already holds everything up to this event; replaying it would move runs back in time.
+        var last = await client.lastEventId()
+        while last == nil {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            last = await client.lastEventId()
+        }
+        store.skipEvents(through: last ?? 0)
+        online = true
         await reloadAll()
         let stream = EventStream(baseURL: client.baseURL, token: client.token, sinceId: store.lastEventId)
         stream.onConnectionChange = { [weak self] up in
@@ -158,6 +165,8 @@ struct WorkflowDraft {
     var description: String
     var yaml: String
     var advanced: Bool
+    var paramsText: [String: String]
+    var badParams: Set<String>
 }
 
 enum EngineControl {

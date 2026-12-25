@@ -60,7 +60,7 @@ struct SettingsView: View {
             Section(ConfigCatalog.groups[pane]?.title ?? "") {
                 ForEach(shown) { f in
                     ConfigFieldRow(field: f, scope: scope.level, error: errors[f.key],
-                                   onSet: { set(f.key, $0) }, onReset: { reset(f.key) },
+                                   onSet: { set(f.key, $0) }, onSetEntry: { set("\(f.key).\($0)", $1, field: f.key) }, onReset: { reset(f.key) },
                                    onInvalid: { errors[f.key] = $0 })
                         .id("\(scope.level)/\(scope.id ?? 0)/\(f.key)")
                 }
@@ -107,8 +107,8 @@ struct SettingsView: View {
         } catch { if !Task.isCancelled { model.lastError = error.localizedDescription } }
     }
 
-    private func set(_ key: String, _ value: JSONValue) {
-        write(key) { try await $0.setConfig(scope: $1.level, scopeId: $1.id, key: key, value: value) }
+    private func set(_ key: String, _ value: JSONValue, field: String? = nil) {
+        write(field ?? key) { try await $0.setConfig(scope: $1.level, scopeId: $1.id, key: key, value: value) }
     }
     private func reset(_ key: String) {
         write(key) { try await $0.unsetConfig(scope: $1.level, scopeId: $1.id, key: key) }
@@ -134,6 +134,8 @@ struct ConfigFieldRow: View {
     let scope: String
     let error: String?
     let onSet: (JSONValue) -> Void
+    /// Saves one entry of a map, so the other entries stay inherited.
+    let onSetEntry: (String, JSONValue) -> Void
     let onReset: () -> Void
     let onInvalid: (String) -> Void
 
@@ -221,12 +223,10 @@ struct ConfigFieldRow: View {
         return ForEach(map.keys.sorted { $0 == "default" ? $1 != "default" : $1 != "default" && $0 < $1 }, id: \.self) { k in
             LabeledContent(ConfigCatalog.choice(k)) {
                 CommitField(title: ConfigCatalog.choice(k), value: map[k]?.display ?? "", width: numeric ? 80 : 200) { t in
-                    var next = map
                     if numeric {
                         guard let v = Double(t) else { return onInvalid("Enter a number, such as 2.6.") }
-                        next[k] = .number(v)
-                    } else { next[k] = .string(t) }
-                    onSet(.object(next))
+                        onSetEntry(k, .number(v))
+                    } else { onSetEntry(k, .string(t)) }
                 }
             }
             .padding(.leading, 16)

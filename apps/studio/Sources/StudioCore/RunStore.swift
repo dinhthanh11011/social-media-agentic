@@ -15,10 +15,14 @@ public final class RunStore {
 
     public init() {}
 
+    /// Events up to `id` are already part of the snapshot about to be loaded.
+    public func skipEvents(through id: Int) { lastEventId = max(lastEventId, id) }
+
     public func ingest(_ d: RunDetail) {
         runs[d.run.id] = d.run
         steps[d.run.id] = d.steps
         artifacts[d.run.id] = d.artifacts
+        for (step, terminal) in d.terminals ?? [:] { stepTerminals["\(d.run.id)/\(step)"] = terminal }
     }
 
     public func ingest(_ list: [Run]) { for r in list { runs[r.id] = r } }
@@ -59,7 +63,8 @@ public final class RunStore {
             guard let srid = p["step_run_id"]?.intValue, let line = p["line"]?.stringValue else { return }
             logs[srid, default: []].append(line)
         case "artifact.added":
-            guard let id = p["id"]?.intValue else { return }
+            guard let id = p["id"]?.intValue,
+                  artifacts[runId]?.contains(where: { $0.id == id }) != true else { return }
             let srid = steps[runId]?.first { $0.stepId == p["step_id"]?.stringValue }?.id
             artifacts[runId, default: []].append(Artifact(id: id, runId: runId, stepRunId: srid,
                 kind: p["kind"]?.stringValue ?? "other", label: p["label"]?.stringValue ?? "",

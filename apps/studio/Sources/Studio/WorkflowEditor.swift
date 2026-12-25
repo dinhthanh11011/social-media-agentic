@@ -42,8 +42,10 @@ struct WorkflowEditor: View {
         }
         .task { await load(restoring: model.workflowDrafts[name]) }
         .onDisappear {
+            guard detail != nil else { return }  // never loaded: keep the draft that is there
             model.workflowDrafts[name] = dirty
-                ? WorkflowDraft(steps: steps, description: description, yaml: yaml, advanced: advanced) : nil
+                ? WorkflowDraft(steps: steps, description: description, yaml: yaml, advanced: advanced,
+                                paramsText: paramsText, badParams: badParams) : nil
         }
         .toolbar {
             ToolbarItemGroup {
@@ -116,7 +118,7 @@ struct WorkflowEditor: View {
             description = draft?.description ?? d.def["description"]?.stringValue ?? ""
             yaml = draft?.yaml ?? d.yaml
             if let draft { advanced = draft.advanced }
-            paramsText = [:]; badParams = []; error = nil
+            paramsText = draft?.paramsText ?? [:]; badParams = draft?.badParams ?? []; error = nil
         } catch { self.error = error.localizedDescription }
     }
 

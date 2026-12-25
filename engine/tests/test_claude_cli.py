@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import uvloop
 
 from sma.agents.claude_cli import ClaudeSession, UsageLimited, parse_reset
 from sma.agents.terminals import TerminalHub
@@ -102,3 +103,63 @@ async def test_terminal_starts_with_requested_size(hub, tmp_path):
     t = await hub.open(["/bin/stty", "size"], tmp_path, {}, "stty", interactive=True, size=(97, 31))
     await t.wait()
     assert b"31 97" in b"".join([c async for c in t.subscribe()])
+
+
+async def test_large_paste_does_not_block_the_engine(hub, tmp_path):
+    echo = "import os,tty\ntty.setraw(0)\nos.write(1,b'ready')\nwhile True: os.write(1, os.read(0, 512))"
+    t = await hub.open([sys.executable, "-c", echo], tmp_path, {}, "echo", interactive=True)
+    assert not os.get_blocking(t.master)
+    it, got = t.subscribe(), b""
+    while b"ready" not in got:
+        got += await asyncio.wait_for(anext(it), 5)
+    got = got.split(b"ready", 1)[1]
+    data = bytes(range(33, 123)) * 1000
+    t.write(data)
+    while len(got) < len(data):
+        got += await asyncio.wait_for(anext(it), 5)
+    assert got == data
+    t.close()
+
+
+async def test_cancelled_session_kills_claude(fake_bin, hub, tmp_path, monkeypatch):
+    pid_file = tmp_path / "pid"
+    monkeypatch.setenv("FAKE_MODE", "hang")
+    monkeypatch.setenv("FAKE_PID_FILE", str(pid_file))
+    task = asyncio.create_task(ClaudeSession(hub, "hi", tmp_path, "sonnet", []).run(None))
+    while not (pid_file.exists() and pid_file.read_text()):
+        await asyncio.sleep(0.02)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    term = next(iter(hub.terms.values()))
+    assert await asyncio.wait_for(term.wait(), 5) != 0
+
+
+async def test_long_vietnamese_result_is_intact(fake_bin, hub, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "vietnamese")
+    res = await ClaudeSession(hub, "hi", tmp_path, "sonnet", []).run(None)
+    assert res.text == "Vì sao nước biển mặn? " * 2000
+
+
+@pytest.mark.parametrize("run", [asyncio.run, uvloop.run])  # the engine runs on uvloop
+def test_resize_reaches_the_program(hub, tmp_path, run):
+    async def main():
+        prog = ("import os,signal,sys\nos.close(os.open('/dev/tty', os.O_RDWR))\n"
+                "signal.signal(signal.SIGWINCH, lambda *_: (print('size', os.get_terminal_size(0).columns, flush=True), sys.exit()))\n"
+                "print('ready', flush=True)\nwhile True: signal.pause()")
+        t = await hub.open([sys.executable, "-c", prog], tmp_path, {}, "size", interactive=True)
+        it, got = t.subscribe(), b""
+        while b"ready" not in got:
+            got += await asyncio.wait_for(anext(it), 5)
+        t.resize(77, 20)
+        while b"size 77" not in got:
+            got += await asyncio.wait_for(anext(it), 5)
+        t.close()
+
+    run(main())
+
+
+async def test_terminal_ids_do_not_repeat_across_engines(conn, tmp_path):
+    a = await TerminalHub(EventBus(conn)).open(["/bin/echo"], tmp_path, {}, "a", interactive=False)
+    b = await TerminalHub(EventBus(conn)).open(["/bin/echo"], tmp_path, {}, "b", interactive=False)
+    assert len(a.id) > 6 and a.id != b.id

@@ -52,11 +52,13 @@ public final class EventStream: @unchecked Sendable {
                 var attempt = 0
                 while !Task.isCancelled {
                     let conn = connector.connect(url())
+                    var announced = false
                     do {
                         while !Task.isCancelled {
                             let text = try await conn.receive()
+                            // The engine greets every connection, so this also covers an engine with nothing to say.
+                            if !announced { announced = true; onConnectionChange?(true) }
                             guard let e = try? JSONDecoder().decode(EngineEvent.self, from: Data(text.utf8)) else { continue }
-                            if attempt > 0 || e.id == lastId + 1 || lastId == 0 { onConnectionChange?(true) }
                             attempt = 0
                             if e.id <= lastId { continue }
                             lastId = e.id

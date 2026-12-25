@@ -96,20 +96,31 @@ class Runner:
 
     async def rerun_from(self, run_id: int, step_id: str) -> None:
         wf = self._wf_for_run(run_id)
-        targets = _descendants(wf, step_id)
-        for sid in targets:
-            if (run_id, sid) in self._tasks:
-                self._tasks[(run_id, sid)].cancel()
-            self.conn.execute(
-                "update step_run set status='pending', progress=0, message='', output_json=null, error=null, "
-                "attempts=0, retry_at=null, started_at=null, finished_at=null where run_id=? and step_id=?",
-                (run_id, sid))
-            self._emit_step(run_id, sid)
-        self._set_run(run_id, status="queued", error=None, finished_at=None)
+        channel_id = self.conn.execute("select channel_id from run where id=?", (run_id,)).fetchone()["channel_id"]
+        cfg = self.store.resolve(channel_id=channel_id).values
+        if not budget.check(self.conn, cfg, channel_id, self.store.resolve().values):
+            raise InvalidTransition("the monthly budget is used up; raise it in Settings to run this again")
+        async with self._locks.setdefault(run_id, asyncio.Lock()):
+            targets = set(_descendants(wf, step_id))
+            # Steps stopped by a cancel run again too, or the steps that wait for them never would.
+            targets |= {r["step_id"] for r in self.conn.execute(
+                "select step_id from step_run where run_id=? and status='cancelled'", (run_id,))}
+            old = [t for (rid, sid), t in self._tasks.items() if rid == run_id and sid in targets]
+            for t in old:
+                t.cancel()
+            await asyncio.gather(*old, return_exceptions=True)  # their last write must come before the reset
+            for sid in targets:
+                self.conn.execute(
+                    "update step_run set status='pending', progress=0, message='', output_json=null, error=null, "
+                    "attempts=0, retry_at=null, started_at=null, finished_at=null where run_id=? and step_id=?",
+                    (run_id, sid))
+                self._emit_step(run_id, sid)
+            self._set_run(run_id, status="queued", error=None, finished_at=None)
         self._kick(run_id)
 
     async def resume_incomplete(self) -> None:
-        self.conn.execute("update step_run set status='pending', progress=0 where status='running'")
+        self.conn.execute("update step_run set status='pending', progress=0, attempts=max(0, attempts-1) "
+                          "where status='running'")
         for r in self.conn.execute("select id from run where status in ('queued','running')").fetchall():
             self._kick(r["id"])
 
@@ -232,7 +243,7 @@ class Runner:
                     break
                 except RetryLater as e:
                     self._set_step(run_id, s.id, status="waiting_limit", retry_at=e.retry_at.isoformat(),
-                                   message=e.reason)
+                                   message=e.reason, attempts=attempts - 1)
                     self._set_run(run_id, retry_at=e.retry_at.isoformat())
                     break
                 except (Cancelled, asyncio.CancelledError):

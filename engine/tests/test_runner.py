@@ -254,3 +254,78 @@ async def test_approve_only_when_waiting_approval(env):
     with pytest.raises(InvalidTransition):
         await runner.reject(rid, "a", "no")
     assert await wait_status(conn, rid, {"waiting_approval"}) == "waiting_approval"
+
+
+@steps.step_type("test.hold")
+async def _hold(ctx):
+    """Runs forever the first time, returns at once when run again."""
+    flag = ctx.workdir / "held"
+    if not flag.exists():
+        flag.write_text("1")
+        await asyncio.sleep(60)
+    return {}
+
+
+async def wait_step(conn, run_id, step, status, timeout=5.0):
+    async with asyncio.timeout(timeout):
+        while step_rows(conn, run_id)[step]["status"] != status:
+            await asyncio.sleep(0.01)
+
+
+async def test_rerun_a_running_step(env):
+    conn, _, _, repo, runner = env
+    repo.save(wf("hold", "  - {id: x, type: test.hold}\n  - {id: y, type: demo.sleep, needs: [x], "
+                                 "params: {seconds: 0, ticks: 1}}\n"), types())
+    rid = await runner.start("hold", None)
+    await wait_step(conn, rid, "x", "running")
+    await asyncio.sleep(0.05)
+    await runner.rerun_from(rid, "x")
+    assert await wait_status(conn, rid, {"succeeded", "failed", "cancelled"}) == "succeeded"
+
+
+async def test_rerun_after_cancel_runs_parallel_steps_too(env):
+    conn, _, _, repo, runner = env
+    repo.save(wf("par", "  - {id: a, type: test.hold}\n  - {id: b, type: test.hold}\n"
+                               "  - {id: c, type: demo.sleep, needs: [a, b], params: {seconds: 0, ticks: 1}}\n"), types())
+    rid = await runner.start("par", None)
+    await wait_step(conn, rid, "b", "running")
+    await asyncio.sleep(0.05)
+    await runner.cancel(rid)
+    await runner.rerun_from(rid, "a")
+    assert await wait_status(conn, rid, {"succeeded", "failed", "cancelled"}) == "succeeded"
+    assert {r["status"] for r in step_rows(conn, rid).values()} == {"succeeded"}
+
+
+async def test_rerun_respects_budget(env):
+    from sma.workflow.runner import InvalidTransition
+    conn, _, store, repo, runner = env
+    repo.save(LINEAR, types())
+    store.set("global", None, "budget.monthly_cap_usd", 0)
+    rid = await runner.start("lin", None)
+    with pytest.raises(InvalidTransition, match="budget"):
+        await runner.rerun_from(rid, "a")
+    assert conn.execute("select status from run where id=?", (rid,)).fetchone()["status"] == "blocked_budget"
+    store.set("global", None, "budget.monthly_cap_usd", 5)
+    await runner.rerun_from(rid, "a")
+    assert await wait_status(conn, rid, {"succeeded", "blocked_budget"}) == "succeeded"
+
+
+@steps.step_type("test.limit_then_error")
+async def _limit_then_error(ctx):
+    n = ctx.workdir / "n"
+    i = int(n.read_text()) if n.exists() else 0
+    n.write_text(str(i + 1))
+    if i == 0:
+        raise RetryLater(datetime.now(timezone.utc), "usage limit")
+    if i == 1:
+        raise RuntimeError("transient")
+    return {}
+
+
+async def test_usage_limit_does_not_use_up_retries(env):
+    conn, _, _, repo, runner = env
+    repo.save(wf("le", "  - {id: x, type: test.limit_then_error, retries: 1}\n"), types())
+    rid = await runner.start("le", None)
+    await wait_status(conn, rid, {"waiting_limit"})
+    await runner.tick_retries(datetime.now(timezone.utc) + timedelta(seconds=1))
+    assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"

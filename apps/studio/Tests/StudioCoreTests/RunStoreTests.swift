@@ -27,6 +27,22 @@ final class RunStoreTests: XCTestCase {
         XCTAssertEqual(store.runs[1]?.status, .succeeded)
     }
 
+    func testSnapshotIsNotReplayedAndArtifactsStayUnique() throws {
+        let store = RunStore()
+        var d = try JSONDecoder().decode(RunDetail.self, from: fixture("run"))
+        d.terminals = ["think": "t-1"]
+        store.skipEvents(through: 50)
+        store.ingest(d)
+        XCTAssertEqual(store.stepTerminals["1/think"], "t-1")
+        let before = store.runs[1]?.status
+        store.apply(event(50, "run.updated", ["run_id": 1, "status": "queued"]))
+        XCTAssertEqual(store.runs[1]?.status, before)
+        let artifact: [String: JSONValue] = ["run_id": 1, "step_id": "think", "id": 99, "kind": "json", "label": "x", "path": "/x"]
+        store.apply(event(51, "artifact.added", artifact))
+        store.apply(event(52, "artifact.added", artifact))
+        XCTAssertEqual(store.artifacts[1]?.filter { $0.id == 99 }.count, 1)
+    }
+
     func testLogsAndArtifactsAppended() throws {
         let store = RunStore()
         store.ingest(try JSONDecoder().decode(RunDetail.self, from: fixture("run")))

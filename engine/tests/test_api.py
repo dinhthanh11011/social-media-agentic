@@ -126,6 +126,7 @@ def test_ws_events_replay_since_id(state):
     state.bus.publish("x.two", {"k": 1})
     with TestClient(create_app(state)) as tc:
         with tc.websocket_connect(f"/events?since_id={e1.id}&token=test-token") as ws:
+            assert ws.receive_json()["type"] == "hello"
             msg = ws.receive_json()
             assert msg["type"] == "x.two" and msg["payload"] == {"k": 1}
 
@@ -159,3 +160,35 @@ def test_access_log_redacts_token():
                             ("127.0.0.1", "GET", "/events?since_id=3&token=SECRET123", "1.1", 101), None)
     RedactToken().filter(rec)
     assert "SECRET123" not in rec.getMessage() and "token=***" in rec.getMessage()
+
+
+async def test_health_reports_last_event_id(client, state):
+    ev = state.bus.publish("x", {})
+    assert (await client.get("/health")).json()["last_event_id"] == ev.id
+
+
+def test_events_start_with_hello(state):
+    with TestClient(create_app(state)) as c, c.websocket_connect("/events?token=test-token") as ws:
+        assert ws.receive_json()["type"] == "hello"
+
+
+def test_events_notices_an_idle_disconnect(state):
+    import time
+    with TestClient(create_app(state)) as c:
+        with c.websocket_connect("/events?token=test-token") as ws:
+            ws.receive_json()
+        for _ in range(100):
+            if not state.bus._subs:
+                break
+            time.sleep(0.02)
+        assert not state.bus._subs
+
+
+async def test_run_detail_lists_live_agent_terminals(client, state, tmp_path):
+    state.workflows.save("name: w\nsteps:\n  - {id: a, type: demo.sleep, params: {seconds: 0, ticks: 1}}\n",
+                         {"demo.sleep"})
+    rid = await state.runner.start("w", None)
+    t = await state.terminals.open(["/bin/echo"], tmp_path, {}, "x", interactive=False)
+    state.bus.publish("step.terminal", {"run_id": rid, "step_id": "a", "terminal_id": "gone"})
+    state.bus.publish("step.terminal", {"run_id": rid, "step_id": "a", "terminal_id": t.id})
+    assert (await client.get(f"/runs/{rid}")).json()["terminals"] == {"a": t.id}
