@@ -253,11 +253,12 @@ def create_app(state: EngineState) -> FastAPI:
         wf = state.workflows.get(r["workflow_id"])
         order = {s.id: i for i, s in enumerate(wf.steps)}
         defs = {s.id: s for s in wf.steps}
+        cfg = state.store.resolve(channel_id=r["channel_id"]).values
         steps = sorted((_row(s) for s in conn.execute("select * from step_run where run_id=?", (rid,))),
                        key=lambda s: order.get(s["step_id"], 999))
         for s in steps:
             d = defs.get(s["step_id"])
-            s["needs"], s["gate"], s["enabled"] = (d.needs, d.gate, d.enabled) if d else ([], False, True)
+            s["needs"], s["gate"], s["enabled"] = (d.needs, d.gated(cfg), d.enabled) if d else ([], False, True)
         cost = conn.execute("select coalesce(sum(usd),0) s from cost_entry where run_id=?", (rid,)).fetchone()["s"]
         arts = [_row(a) for a in conn.execute("select * from artifact where run_id=? order by id", (rid,))]
         terms = {}

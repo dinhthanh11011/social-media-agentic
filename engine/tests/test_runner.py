@@ -329,3 +329,63 @@ async def test_usage_limit_does_not_use_up_retries(env):
     await wait_status(conn, rid, {"waiting_limit"})
     await runner.tick_retries(datetime.now(timezone.utc) + timedelta(seconds=1))
     assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
+
+
+@steps.step_type("test.draft")
+async def _draft(ctx):
+    with (ctx.run_dir / "notes").open("a") as f:
+        f.write("|".join(ctx.feedback) + "\n")
+    return {}
+
+
+@steps.step_type("test.critic")
+async def _critic(ctx):
+    if ctx.auto_reruns < int(ctx.params.get("times", 1)):
+        return {"rerun_from": "draft", "rerun_note": f"note {ctx.auto_reruns + 1}"}
+    return {"reruns": ctx.auto_reruns}
+
+
+CRITIC = wf("critic", """  - {id: draft, type: test.draft}
+  - {id: critic, type: test.critic, needs: [draft], params: {times: 2}}
+  - {id: after, type: demo.sleep, needs: [critic], params: {seconds: 0, ticks: 1}}
+""")
+
+
+async def test_step_can_send_the_run_back_with_feedback(env):
+    from sma import paths
+    conn, _, _, repo, runner = env
+    repo.save(CRITIC, types())
+    rid = await runner.start("critic", None)
+    assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
+    notes = (paths.runs_dir() / str(rid) / "notes").read_text().splitlines()
+    assert notes == ["", "note 1", "note 1|note 2"]
+    assert '"reruns": 2' in step_rows(conn, rid)["critic"]["output_json"]
+    await runner.rerun_from(rid, "draft")  # a rerun by the user starts with a clean slate
+    await asyncio.sleep(0.02)
+    assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
+    assert (paths.runs_dir() / str(rid) / "notes").read_text().splitlines()[3] == ""
+
+
+async def test_auto_rerun_stops_at_the_video_budget(env):
+    conn, _, store, repo, runner = env
+    repo.save(CRITIC, types())
+    store.set("global", None, "budget.per_video_cap_usd", 0)
+    rid = await runner.start("critic", None)
+    assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
+    assert "rerun_from" in step_rows(conn, rid)["critic"]["output_json"]
+
+
+@pytest.mark.parametrize("mode,expected", [("review", "waiting_approval"), ("auto", "succeeded")])
+async def test_config_gate_resolves(env, mode, expected):
+    conn, _, store, repo, runner = env
+    repo.save(wf("g", '  - {id: a, type: demo.sleep, gate: "config:autonomy.publish_mode=review", '
+                      "params: {seconds: 0, ticks: 1}}\n"), types())
+    store.set("global", None, "autonomy.publish_mode", mode)
+    rid = await runner.start("g", None)
+    assert await wait_status(conn, rid, {"succeeded", "failed", "waiting_approval"}) == expected
+
+
+def test_bad_config_gate_is_rejected(env):
+    from sma.workflow.defs import WorkflowError
+    with pytest.raises(WorkflowError, match="gate"):
+        env[3].save(wf("g", '  - {id: a, type: demo.sleep, gate: "config:nope.key=1"}\n'), types())

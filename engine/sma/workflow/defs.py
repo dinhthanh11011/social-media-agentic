@@ -4,7 +4,9 @@ import sqlite3
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from ..config.schema import AppConfig
 
 
 log = logging.getLogger("sma.workflow")
@@ -20,10 +22,34 @@ class StepDef(BaseModel):
     type: str
     needs: list[str] = Field(default_factory=list)
     params: dict = Field(default_factory=dict)
-    gate: bool = False
+    # True, or "config:<key>=<value>": wait for approval only while that setting has that value
+    gate: bool | str = False
     enabled: bool = True
     retries: int = Field(0, ge=0)
     slot: str | None = None
+
+    @field_validator("gate")
+    @classmethod
+    def _gate_rule(cls, v):
+        if isinstance(v, str):
+            _gate_setting(v, AppConfig())
+        return v
+
+    def gated(self, cfg: AppConfig) -> bool:
+        if isinstance(self.gate, bool):
+            return self.gate
+        value, wanted = _gate_setting(self.gate, cfg)
+        return value == wanted
+
+
+def _gate_setting(rule: str, cfg: AppConfig) -> tuple[str, str]:
+    key, _, wanted = rule.removeprefix("config:").partition("=")
+    value = cfg
+    for part in key.split("."):
+        value = getattr(value, part, None)
+    if not rule.startswith("config:") or not wanted or value is None or isinstance(value, BaseModel):
+        raise ValueError(f"gate must be true, false or 'config:<setting>=<value>', got {rule!r}")
+    return str(value), wanted
 
 
 class WorkflowDef(BaseModel):

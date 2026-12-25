@@ -12,6 +12,7 @@ from .errors import Cancelled, RetryLater
 from .steps import StepContext, registry
 
 DONE = {"succeeded", "skipped"}
+MAX_AUTO_RERUNS = 5
 TERMINAL_RUN = {"succeeded", "failed", "cancelled", "blocked_budget"}
 
 
@@ -95,11 +96,41 @@ class Runner:
         self._set_run(run_id, status="cancelled", error=error, finished_at=now_iso())
 
     async def rerun_from(self, run_id: int, step_id: str) -> None:
-        wf = self._wf_for_run(run_id)
         channel_id = self.conn.execute("select channel_id from run where id=?", (run_id,)).fetchone()["channel_id"]
         cfg = self.store.resolve(channel_id=channel_id).values
         if not budget.check(self.conn, cfg, channel_id, self.store.resolve().values):
             raise InvalidTransition("the monthly budget is used up; raise it in Settings to run this again")
+        self._set_auto(run_id, {})
+        await self._reset_from(run_id, step_id)
+
+    def _auto(self, run_id: int) -> dict:
+        r = self.conn.execute("select params_json from run where id=?", (run_id,)).fetchone()
+        return json.loads(r["params_json"]).get("_auto", {})
+
+    def _set_auto(self, run_id: int, auto: dict) -> None:
+        r = self.conn.execute("select params_json from run where id=?", (run_id,)).fetchone()
+        self.conn.execute("update run set params_json=? where id=?",
+                          (json.dumps({**json.loads(r["params_json"]), "_auto": auto}), run_id))
+
+    def _send_back(self, run_id: int, step: StepDef, out: dict, cfg) -> bool:
+        """A step's output may ask for `rerun_from` (an earlier step) with a `rerun_note` for it."""
+        target = out.get("rerun_from")
+        if not target or step.id not in _descendants(self._wf_for_run(run_id), target):
+            return False
+        spent = self.conn.execute("select coalesce(sum(usd),0) s from cost_entry where run_id=?", (run_id,)).fetchone()["s"]
+        auto = self._auto(run_id)
+        counts, notes = auto.setdefault("counts", {}), auto.setdefault("notes", {})
+        if spent >= cfg.budget.per_video_cap_usd or counts.get(step.id, 0) >= MAX_AUTO_RERUNS:
+            return False
+        counts[step.id] = counts.get(step.id, 0) + 1
+        notes.setdefault(target, []).append(out.get("rerun_note", ""))
+        self._set_auto(run_id, auto)
+        # The step stays "running" until the reset, so nothing after it can start in between.
+        asyncio.get_running_loop().create_task(self._reset_from(run_id, target))
+        return True
+
+    async def _reset_from(self, run_id: int, step_id: str) -> None:
+        wf = self._wf_for_run(run_id)
         async with self._locks.setdefault(run_id, asyncio.Lock()):
             targets = set(_descendants(wf, step_id))
             # Steps stopped by a cancel run again too, or the steps that wait for them never would.
@@ -224,6 +255,7 @@ class Runner:
                 inputs[n] = json.loads(r["output_json"]) if r and r["output_json"] else {}
             run_params = json.loads(self.conn.execute("select params_json from run where id=?",
                                                       (run_id,)).fetchone()["params_json"])
+            auto = run_params.get("_auto", {})
             srow = self.conn.execute("select id from step_run where run_id=? and step_id=?", (run_id, s.id)).fetchone()
             fn = registry()[s.type]
             while True:
@@ -234,10 +266,14 @@ class Runner:
                                   channel_id=channel_id, params={**s.params, **run_params.get(s.id, {})},
                                   inputs=inputs, config=self.store.resolve(channel_id=channel_id).values,
                                   cancel_event=cancel_ev, on_progress=lambda: self._refresh_run(run_id),
-                                  slot_index=idx)
+                                  slot_index=idx, auto_reruns=auto.get("counts", {}).get(s.id, 0),
+                                  feedback=auto.get("notes", {}).get(s.id, []))
                 try:
                     out = await fn(ctx)
-                    self._set_step(run_id, s.id, status="waiting_approval" if s.gate else "succeeded",
+                    if self._send_back(run_id, s, out or {}, ctx.config):
+                        await ctx.log(f"going back to {out['rerun_from']}: {out.get('rerun_note', '')}")
+                        break
+                    self._set_step(run_id, s.id, status="waiting_approval" if s.gated(ctx.config) else "succeeded",
                                    progress=100, output_json=json.dumps(out or {}),
                                    finished_at=now_iso())
                     break

@@ -40,6 +40,9 @@ class StepContext:
     cancel_event: asyncio.Event = field(default_factory=asyncio.Event)
     on_progress: Callable[[], None] | None = None
     slot_index: int | None = None
+    # How often this step has already sent the run back, and what later steps asked this one to change.
+    auto_reruns: int = 0
+    feedback: list[str] = field(default_factory=list)
 
     @property
     def workdir(self) -> Path:
@@ -49,7 +52,9 @@ class StepContext:
 
     @property
     def run_dir(self) -> Path:
-        return paths.runs_dir() / str(self.run_id)
+        p = paths.runs_dir() / str(self.run_id)
+        p.mkdir(parents=True, exist_ok=True)
+        return p
 
     async def progress(self, pct: float, message: str = "") -> None:
         pct = max(0.0, min(100.0, float(pct)))
