@@ -194,3 +194,12 @@ async def test_a_short_rest_is_waited_out(monkeypatch):
             await pacer.get(http, "https://x.test", {})
         pacer.closed = __import__("time").monotonic() + 0.05
         assert (await pacer.get(http, "https://x.test", {})).status_code == 200
+
+
+async def test_commons_photo_comes_in_a_usable_size_and_waits_when_told(monkeypatch):
+    i = {"thumburl": "https://upload.wikimedia.org/a/330px-Sea.jpg", "url": "https://upload.wikimedia.org/a/Sea.jpg", "width": 6000}
+    assert stock._commons_sizes(i) == ["https://upload.wikimedia.org/a/1920px-Sea.jpg", i["url"]]
+    assert stock._commons_sizes({**i, "width": 1500}) == [i["url"]]
+    answers = [httpx.Response(429, headers={"retry-after": "0"}), httpx.Response(200, headers={"content-type": "image/jpeg"}, content=b"x")]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: answers.pop(0))) as http:
+        assert await stock.download(http, i["url"]) == b"x"

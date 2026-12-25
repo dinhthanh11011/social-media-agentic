@@ -90,12 +90,15 @@ async def test_broken_file_stops_the_run(ready, agent, monkeypatch):
 async def test_caption_post_fills_the_content_row(make_ctx, agent, conn):
     post = {"caption": "What tastes salty?", "hashtags": ["sea", "salt", "why"], "cover_text": "SALTY?", "youtube_title": "Why?",
             "youtube_description": "D"}
-    agent.answers = [post, post]
+    agent.answers = [post] * 3
     ctx = make_ctx("caption_post", IN)
     out = await step.caption_post(ctx)
     row = conn.execute("select * from content").fetchone()
-    assert row["id"] == out["content_id"] and row["ai_label"] == 1 and row["status"] == "ready" and row["video_path"] == "/x/video.mp4"
-    assert "Music: M" in row["caption"] and "Photo: Ann / CC BY 4.0" in out["youtube_description"]
+    assert row["id"] == out["content_id"] and row["ai_label"] == 1 and row["status"] == "needs_review" and row["video_path"] == "/x/video.mp4"
+    assert "Music: M" in row["caption"] and "Photo: Ann / CC BY 4.0" in row["caption"] and "Photo: Ann / CC BY 4.0" in out["youtube_description"]
     ctx.inputs = {**IN, "qc": {"passed": False}}
     await step.caption_post(ctx)
     assert [r["status"] for r in conn.execute("select status from content")] == ["needs_review"]
+    ctx.inputs, ctx.config.autonomy.publish_mode = IN, "auto"
+    await step.caption_post(ctx)
+    assert conn.execute("select status from content").fetchone()["status"] == "ready"

@@ -25,7 +25,7 @@ print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", 
       flush=True)
 if mode == "error":
     print(json.dumps({"type": "result", "subtype": "error", "is_error": True, "result": "Invalid API key · Please run /login",
-                      "total_cost_usd": 0, "session_id": "s1"}), flush=True)
+                      "total_cost_usd": 0.02, "session_id": "s1"}), flush=True)
     sys.exit(1)
 print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "DONE",
                   "total_cost_usd": 0.01, "session_id": "s1"}), flush=True)

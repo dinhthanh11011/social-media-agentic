@@ -76,11 +76,16 @@ class Runner:
     async def approve(self, run_id: int, step_id: str) -> None:
         self._require(run_id, step_id, "waiting_approval")
         self._set_step(run_id, step_id, status="succeeded")
+        self._set_content(run_id, "needs_review", "ready")
         self._kick(run_id)
+
+    def _set_content(self, run_id: int, old: str, new: str) -> None:
+        self.conn.execute("update content set status=? where run_id=? and status=?", (new, run_id, old))
 
     async def reject(self, run_id: int, step_id: str, reason: str) -> None:
         self._require(run_id, step_id, "waiting_approval")
         self._set_step(run_id, step_id, status="cancelled", error=f"rejected: {reason}", finished_at=now_iso())
+        self._set_content(run_id, "needs_review", "rejected")
         await self.cancel(run_id, error=f"rejected at {step_id}: {reason}")
 
     async def cancel(self, run_id: int, error: str | None = None) -> None:
@@ -114,8 +119,8 @@ class Runner:
 
     def _send_back(self, run_id: int, step: StepDef, out: dict, cfg) -> bool:
         """A step's output may ask for `rerun_from` (an earlier step) with a `rerun_note` for it."""
-        target = out.get("rerun_from")
-        if not target or step.id not in _descendants(self._wf_for_run(run_id), target):
+        target, wf = out.get("rerun_from"), self._wf_for_run(run_id)
+        if not target or step.id not in _descendants(wf, target):
             return False
         spent = self.conn.execute("select coalesce(sum(usd),0) s from cost_entry where run_id=?", (run_id,)).fetchone()["s"]
         auto = self._auto(run_id)
@@ -123,7 +128,13 @@ class Runner:
         if spent >= cfg.budget.per_video_cap_usd or counts.get(step.id, 0) >= MAX_AUTO_RERUNS:
             return False
         counts[step.id] = counts.get(step.id, 0) + 1
-        notes.setdefault(target, []).append(out.get("rerun_note", ""))
+        # What the steps in between had asked for was about the old version; they judge the new one from the start.
+        between = set(_descendants(wf, target)) - set(_descendants(wf, step.id))
+        for sid in between:
+            counts.pop(sid, None)
+            if sid != target:
+                notes.pop(sid, None)
+        notes[target] = {k: v for k, v in notes.get(target, {}).items() if k not in between} | {step.id: out.get("rerun_note", "")}
         self._set_auto(run_id, auto)
         # The step stays "running" until the reset, so nothing after it can start in between.
         asyncio.get_running_loop().create_task(self._reset_from(run_id, target))
@@ -145,7 +156,11 @@ class Runner:
                     "update step_run set status='pending', progress=0, message='', output_json=null, error=null, "
                     "attempts=0, retry_at=null, started_at=null, finished_at=null where run_id=? and step_id=?",
                     (run_id, sid))
+                self.conn.execute("delete from artifact where step_run_id in (select id from step_run where run_id=? and step_id=?)",
+                                  (run_id, sid))  # the step deletes or replaces those files
                 self._emit_step(run_id, sid)
+            for old_status in ("needs_review", "ready", "rejected"):
+                self._set_content(run_id, old_status, "draft")
             self._set_run(run_id, status="queued", error=None, finished_at=None)
         self._kick(run_id)
 
@@ -267,11 +282,15 @@ class Runner:
                                   inputs=inputs, config=self.store.resolve(channel_id=channel_id).values,
                                   cancel_event=cancel_ev, on_progress=lambda: self._refresh_run(run_id),
                                   slot_index=idx, auto_reruns=auto.get("counts", {}).get(s.id, 0),
-                                  feedback=auto.get("notes", {}).get(s.id, []))
+                                  feedback=list(auto.get("notes", {}).get(s.id, {}).values()))
                 try:
                     out = await fn(ctx)
                     if self._send_back(run_id, s, out or {}, ctx.config):
                         await ctx.log(f"going back to {out['rerun_from']}: {out.get('rerun_note', '')}")
+                        break
+                    if out and out.get("rerun_from") and not out.get("rerun_optional"):
+                        self._set_step(run_id, s.id, status="failed", finished_at=now_iso(),
+                                       error=out.get("rerun_note") or f"{out['rerun_from']} has to run again")
                         break
                     self._set_step(run_id, s.id, status="waiting_approval" if s.gated(ctx.config) else "succeeded",
                                    progress=100, output_json=json.dumps(out or {}),
@@ -282,7 +301,7 @@ class Runner:
                                    message=e.reason, attempts=attempts - 1)
                     self._set_run(run_id, retry_at=e.retry_at.isoformat())
                     break
-                except (Cancelled, asyncio.CancelledError):
+                except Cancelled:
                     self._set_step(run_id, s.id, status="cancelled", finished_at=now_iso())
                     break
                 except Exception as e:  # noqa: BLE001 - any step error is a step failure
@@ -294,7 +313,9 @@ class Runner:
                     self._set_step(run_id, s.id, status="failed", error=msg, finished_at=now_iso())
                     break
         except asyncio.CancelledError:
-            self._set_step(run_id, s.id, status="cancelled", finished_at=now_iso())
+            # Without the event this is a reset, or the engine stopping: "running" makes the next start pick it up again.
+            if cancel_ev.is_set():
+                self._set_step(run_id, s.id, status="cancelled", finished_at=now_iso())
         finally:
             if slot and idx is not None:
                 slot.release(idx)

@@ -3,6 +3,7 @@ import asyncio
 import re
 from pathlib import Path
 
+from ...proc import child
 from .base import ffmpeg
 
 VOICE_LUFS = -18.0
@@ -14,9 +15,9 @@ async def loudness(*inputs: Path) -> tuple[float, float]:
     """(integrated LUFS, true peak dB) of the files played one after another."""
     args = [a for f in inputs for a in ("-i", str(f))]
     graph = "".join(f"[{i}:a:0]" for i in range(len(inputs))) + f"concat=n={len(inputs)}:v=0:a=1,ebur128=peak=true[o]"
-    p = await asyncio.create_subprocess_exec("ffmpeg", "-nostdin", "-hide_banner", *args, "-filter_complex", graph,
-                                             "-map", "[o]", "-f", "null", "-", stderr=asyncio.subprocess.PIPE)
-    text = (await p.communicate())[1].decode(errors="replace").rpartition("Summary:")[2]
+    async with child("ffmpeg", "-nostdin", "-hide_banner", *args, "-filter_complex", graph, "-map", "[o]", "-f", "null", "-",
+                     stderr=asyncio.subprocess.PIPE) as p:
+        text = (await p.communicate())[1].decode(errors="replace").rpartition("Summary:")[2]
     i, peak = re.search(r"I:\s+(-?[\d.]+|-inf) LUFS", text), re.search(r"Peak:\s+(-?[\d.]+|-inf) dBFS", text)
     if not i or not peak:
         raise RuntimeError("could not measure the loudness")

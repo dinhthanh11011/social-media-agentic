@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
 
+from ...proc import child
 from ...video.captions import WordTime, split_words
 
 RATE = 48000
@@ -26,9 +27,8 @@ class TTSProvider(Protocol):
 
 
 async def ffmpeg(*args) -> None:
-    p = await asyncio.create_subprocess_exec("ffmpeg", "-v", "error", "-nostdin", "-y", *map(str, args),
-                                             stderr=asyncio.subprocess.PIPE)
-    err = (await p.communicate())[1]
+    async with child("ffmpeg", "-v", "error", "-nostdin", "-y", *args, stderr=asyncio.subprocess.PIPE) as p:
+        err = (await p.communicate())[1]
     if p.returncode:
         raise RuntimeError(f"ffmpeg: {err.decode(errors='replace')[-400:]}")
 

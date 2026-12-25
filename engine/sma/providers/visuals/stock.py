@@ -38,7 +38,7 @@ async def pexels(http: httpx.AsyncClient, query: str, n: int) -> list[Photo]:
                   f"{p['photographer']} / Pexels") for p in r.json().get("photos", [])]
 
 
-PATIENCE = 40  # a rest up to this many seconds is waited out
+PATIENCE = 65  # a rest up to this many seconds is waited out
 
 
 class Pacer:
@@ -81,6 +81,12 @@ async def openverse(http: httpx.AsyncClient, query: str, n: int) -> list[Photo]:
     return out[:n]
 
 
+def _commons_sizes(i: dict) -> list[str]:
+    """A 1920 px copy first: originals are huge and their server allows only a few at a time."""
+    small = re.sub(r"/\d+px-(?=[^/]+$)", "/1920px-", i["thumburl"])
+    return [small, i["url"]] if i.get("width", 0) > 1920 and small != i["thumburl"] else [i["url"]]
+
+
 async def commons(http: httpx.AsyncClient, query: str, n: int) -> list[Photo]:
     ask = {
         "action": "query", "format": "json", "generator": "search", "gsrnamespace": 6, "gsrlimit": 20,
@@ -102,7 +108,7 @@ async def commons(http: httpx.AsyncClient, query: str, n: int) -> list[Photo]:
         if i.get("mime") != "image/jpeg" or i.get("size", 0) > MAX_BYTES or not (free or re.fullmatch(r"CC BY [\d.]+.*", lic)):
             continue
         author = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", meta.get("Artist", "")))).strip()[:50] or "Unknown"
-        out.append(Photo("Wikimedia Commons", p["title"], i["thumburl"], [i["url"]], f"{author} / {lic}"))
+        out.append(Photo("Wikimedia Commons", p["title"], i["thumburl"], _commons_sizes(i), f"{author} / {lic}"))
     return out[:n]
 
 
@@ -153,7 +159,25 @@ async def _search(http: httpx.AsyncClient, query: str, n: int) -> tuple[list[Pho
     return mixed[:n], problems
 
 
+_wikimedia = asyncio.Semaphore(2)
+
+
 async def download(http: httpx.AsyncClient, url: str) -> bytes:
+    if "upload.wikimedia.org" not in url:
+        return await _download(http, url)
+    async with _wikimedia:
+        try:
+            return await _download(http, url)
+        except httpx.HTTPStatusError as e:
+            after = e.response.headers.get("retry-after", "")
+            wait = int(after) if after.isdigit() else 5
+            if e.response.status_code != 429 or wait > PATIENCE:
+                raise
+            await asyncio.sleep(wait)
+        return await _download(http, url)
+
+
+async def _download(http: httpx.AsyncClient, url: str) -> bytes:
     async with http.stream("GET", url) as r:
         r.raise_for_status()
         if not r.headers.get("content-type", "").startswith("image/"):

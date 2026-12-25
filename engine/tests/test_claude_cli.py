@@ -171,3 +171,24 @@ def test_a_schema_makes_a_lean_session(hub, tmp_path):
     assert {"--safe-mode", "--strict-mcp-config", "--no-session-persistence"} <= set(a)
     plain = ClaudeSession(hub, "hi", tmp_path, "opus", []).argv("claude")
     assert "--tools" not in plain and "--safe-mode" not in plain
+
+
+async def test_a_failed_answer_is_paid_for_too(fake_bin, hub, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_MODE", "error")
+    paid = []
+
+    class Ctx:
+        run_id, step_id, bus = 1, "s", hub.bus
+
+        async def log(self, text): ...
+
+        async def cost(self, provider, usd, units=0):
+            paid.append(usd)
+    with pytest.raises(StepFailed):
+        await ClaudeSession(hub, "hi", tmp_path, "sonnet", []).run(Ctx())
+    assert paid == [0.02]
+
+
+def test_a_lean_session_gets_only_its_own_tools():
+    a = ClaudeSession(None, "hi", ".", "sonnet", ["Read", "Edit(src/x.rs)"], lean=True).argv("claude")
+    assert "--safe-mode" in a and a[a.index("--tools") + 1] == "Read,Edit"

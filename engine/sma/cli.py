@@ -1,6 +1,7 @@
 """`sma` command line: serve | progress | run."""
 import argparse
 import asyncio
+import fcntl
 import logging
 import os
 import re
@@ -30,6 +31,11 @@ def _serve(port: int) -> None:
     from .api.app import EngineState, create_app
     from .scheduler import Scheduler
 
+    lock = (paths.home() / "engine.lock").open("w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # held until this process ends
+    except BlockingIOError:
+        sys.exit(f"sma: another engine already works in {paths.home()}")
     state = EngineState.open(paths.home())
     app = create_app(state)
 

@@ -56,11 +56,11 @@ def parse_reset(text: str) -> datetime:
 class ClaudeSession:
     def __init__(self, hub: TerminalHub, prompt: str, cwd: Path, model: str, allowed_tools: list[str],
                  append_system: str = "", env: dict | None = None, title: str = "",
-                 schema: dict | None = None, system: str = ""):
+                 schema: dict | None = None, system: str = "", lean: bool = False):
         self.hub, self.prompt, self.cwd, self.model = hub, prompt, Path(cwd), model
         self.allowed_tools, self.append_system = allowed_tools, append_system
         self.env, self.title = env or {}, title or "claude"
-        self.schema, self.system = schema, system
+        self.schema, self.system, self.lean = schema, system, lean or bool(schema)
 
     def argv(self, exe: str) -> list[str]:
         a = [exe, "-p", self.prompt, "--output-format", "stream-json", "--verbose", "--model", self.model]
@@ -68,10 +68,12 @@ class ClaudeSession:
             a += ["--allowedTools", *self.allowed_tools]
         if self.append_system:
             a += ["--append-system-prompt", self.append_system]
+        if self.lean:
+            # Only the tools it was given, none of the user's plugins, hooks, MCP servers or CLAUDE.md.
+            a += ["--safe-mode", "--strict-mcp-config", "--no-session-persistence",
+                  "--tools", ",".join(t.split("(")[0] for t in self.allowed_tools)]
         if self.schema:
-            # A writing job: only the tools it was given, none of the user's plugins, hooks, MCP servers or CLAUDE.md.
-            a += ["--json-schema", json.dumps(self.schema, ensure_ascii=False), "--safe-mode", "--strict-mcp-config",
-                  "--no-session-persistence", "--tools", ",".join(self.allowed_tools)]
+            a += ["--json-schema", json.dumps(self.schema, ensure_ascii=False)]
         if self.system:
             a += ["--system-prompt", self.system]
         return a
@@ -82,8 +84,11 @@ class ClaudeSession:
         if not exe:
             raise StepFailed("claude CLI not found on PATH; install Claude Code and run `claude` once to log in")
         venv_bin = str(Path(sys.executable).parent)
-        env = {"SMA_API": f"http://127.0.0.1:{API_PORT}", "SMA_TOKEN": engine_token(),
-               "PATH": f"{venv_bin}:{path}", **self.env}
+        env = {"PATH": f"{venv_bin}:{path}", **self.env}
+        if self.lean:
+            env |= {"SMA_TOKEN": ""}  # it has no business with the engine
+        else:
+            env |= {"SMA_API": f"http://127.0.0.1:{API_PORT}", "SMA_TOKEN": engine_token(), **self.env}
         if ctx is not None:
             env |= {"SMA_RUN_ID": str(ctx.run_id), "SMA_STEP_ID": ctx.step_id}
         self.cwd.mkdir(parents=True, exist_ok=True)
@@ -114,16 +119,14 @@ class ClaudeSession:
             if LIMIT.search(raw):
                 raise UsageLimited(parse_reset(raw), "Claude usage limit reached")
             raise StepFailed(f"claude exited {term.exit_code} without a result: {raw.strip()[-400:]}")
-        text = str(result.get("result", ""))
+        text, usd = str(result.get("result", "")), float(result.get("total_cost_usd") or 0)
+        if ctx is not None and usd:
+            await ctx.cost("claude", usd)  # a failed answer is paid for too
         if result.get("is_error"):
             if LIMIT.search(text):
                 raise UsageLimited(parse_reset(text), "Claude usage limit reached")
             raise StepFailed(f"claude error: {text[:400]}")
-        res = AgentResult(text, False, float(result.get("total_cost_usd") or 0), str(result.get("session_id", "")),
-                          term.id, result.get("structured_output"))
-        if ctx is not None:
-            await ctx.cost("claude", res.cost_usd)
-        return res
+        return AgentResult(text, False, usd, str(result.get("session_id", "")), term.id, result.get("structured_output"))
 
     async def _handle(self, line: str, ctx) -> dict | None:
         line = line.strip()

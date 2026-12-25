@@ -341,7 +341,8 @@ async def _draft(ctx):
 @steps.step_type("test.critic")
 async def _critic(ctx):
     if ctx.auto_reruns < int(ctx.params.get("times", 1)):
-        return {"rerun_from": "draft", "rerun_note": f"note {ctx.auto_reruns + 1}"}
+        return {"rerun_from": "draft", "rerun_note": f"note {ctx.auto_reruns + 1}",
+                "rerun_optional": bool(ctx.params.get("optional"))}
     return {"reruns": ctx.auto_reruns}
 
 
@@ -358,7 +359,7 @@ async def test_step_can_send_the_run_back_with_feedback(env):
     rid = await runner.start("critic", None)
     assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
     notes = (paths.runs_dir() / str(rid) / "notes").read_text().splitlines()
-    assert notes == ["", "note 1", "note 1|note 2"]
+    assert notes == ["", "note 1", "note 2"]
     assert '"reruns": 2' in step_rows(conn, rid)["critic"]["output_json"]
     await runner.rerun_from(rid, "draft")  # a rerun by the user starts with a clean slate
     await asyncio.sleep(0.02)
@@ -366,13 +367,73 @@ async def test_step_can_send_the_run_back_with_feedback(env):
     assert (paths.runs_dir() / str(rid) / "notes").read_text().splitlines()[3] == ""
 
 
+@steps.step_type("test.wants")
+async def _wants(ctx):
+    """Sends the run back `times` times, and writes down what it saw."""
+    with (ctx.run_dir / "seen").open("a") as f:
+        f.write(f"{ctx.step_id}:{ctx.auto_reruns}:{'|'.join(ctx.feedback)}\n")
+    if ctx.auto_reruns < int(ctx.params.get("times", 1)):
+        return {"rerun_from": ctx.params["to"], "rerun_note": f"{ctx.step_id} note"}
+    return {}
+
+
+async def test_a_later_step_clears_what_the_steps_before_it_had_asked_for(env):
+    from sma import paths
+    conn, _, _, repo, runner = env
+    repo.save(wf("two", """  - {id: draft, type: test.wants, params: {times: 0}}
+  - {id: voice, type: test.wants, needs: [draft], params: {to: draft}}
+  - {id: qc, type: test.wants, needs: [voice], params: {to: draft}}
+"""), types())
+    rid = await runner.start("two", None)
+    assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
+    seen = (paths.runs_dir() / str(rid) / "seen").read_text().splitlines()
+    assert [s for s in seen if s.startswith("draft")] == ["draft:0:", "draft:0:voice note", "draft:0:qc note", "draft:0:qc note|voice note"]
+    assert [s for s in seen if s.startswith("voice")] == ["voice:0:", "voice:1:", "voice:0:", "voice:1:"]
+
+
+async def test_engine_stop_leaves_the_step_to_be_picked_up_again(env):
+    conn, bus, store, repo, runner = env
+    repo.save(wf("stop", "  - {id: x, type: test.hold}\n"), types())
+    rid = await runner.start("stop", None)
+    await wait_step(conn, rid, "x", "running")
+    await asyncio.sleep(0.05)
+    conn.execute("update run set status='cancelled' where id=?", (rid,))  # keeps this runner from going on
+    runner._tasks[(rid, "x")].cancel()
+    await runner.wait_idle()
+    conn.execute("update run set status='running' where id=?", (rid,))
+    assert step_rows(conn, rid)["x"]["status"] == "running"
+    await Runner(conn, bus, store, repo, backoff_base=0).resume_incomplete()
+    assert await wait_status(conn, rid, {"succeeded", "failed", "cancelled"}) == "succeeded"
+
+
+async def test_approval_and_rerun_move_the_content_row(env):
+    conn, _, _, repo, runner = env
+    repo.save(GATED, types())
+
+    async def status_after(action):
+        rid = await runner.start("gated", None)
+        await wait_status(conn, rid, {"waiting_approval"})
+        conn.execute("insert or ignore into platform(id, key, name) values (1, 'p', 'P')")
+        conn.execute("insert or ignore into account(id, platform_id, handle) values (1, 1, 'h')")
+        conn.execute("insert or ignore into channel(id, account_id, name) values (1, 1, 'c')")
+        conn.execute("insert into content(channel_id, run_id, status) values (1, ?, 'needs_review')", (rid,))
+        await action(rid)
+        return conn.execute("select status from content where run_id=?", (rid,)).fetchone()["status"]
+    assert await status_after(lambda r: runner.approve(r, "a")) == "ready"
+    assert await status_after(lambda r: runner.reject(r, "a", "no")) == "rejected"
+    assert await status_after(lambda r: runner.rerun_from(r, "a")) == "draft"
+
+
 async def test_auto_rerun_stops_at_the_video_budget(env):
     conn, _, store, repo, runner = env
     repo.save(CRITIC, types())
     store.set("global", None, "budget.per_video_cap_usd", 0)
     rid = await runner.start("critic", None)
+    assert await wait_status(conn, rid, {"succeeded", "failed"}) == "failed"  # its output is not usable
+    assert step_rows(conn, rid)["critic"]["error"] == "note 1"
+    repo.save(CRITIC.replace("times: 2", "times: 2, optional: true"), types())
+    rid = await runner.start("critic", None)
     assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
-    assert "rerun_from" in step_rows(conn, rid)["critic"]["output_json"]
 
 
 @pytest.mark.parametrize("mode,expected", [("review", "waiting_approval"), ("auto", "succeeded")])

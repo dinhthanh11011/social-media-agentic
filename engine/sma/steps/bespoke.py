@@ -19,11 +19,20 @@ CHECK = """#!/bin/bash
 # Builds this copy of the kit and draws the opening scene.
 set -e
 cd "$(dirname "$0")"
-CARGO_TARGET_DIR="$PWD/../kit-target" CARGO_HTTP_MULTIPLEXING=false {cargo} build --release --quiet 2>&1 | grep -E -A12 '^error' | head -60 || true
+CARGO_TARGET_DIR="$PWD/../kit-target" {box} {cargo} build --release --quiet --offline 2>&1 | grep -E -A12 '^error' | head -60 || true
 [ "${{PIPESTATUS[0]}}" = 0 ]
 cp ../kit-target/release/scene-kit scene-kit
 rm -rf look
-./scene-kit frame 0s 1s 2.5s -o look {args}
+mkdir look
+{box} ./scene-kit frame 0s 1s 2.5s -o look {args}
+"""
+
+# What an agent wrote is compiled and run without network, and may only write its own results.
+BOX = """(version 1)
+(allow default)
+(deny network*)
+(deny file-write*)
+(allow file-write* (subpath "{target}") (subpath "{look}") (subpath "{project}") (subpath "/private/var/folders") (subpath "/dev"))
 """
 
 
@@ -61,19 +70,28 @@ async def _draw(ctx: StepContext, home: Path, target: Path, ready: list[dict]) -
     kit.write_brand(p, channel(ctx).name, channel(ctx).brand, ctx.config.content.language)
     p.write_json(p.scenes, [{**ready[0], "template": "custom"}, *ready[1:]])
     check, args = home / "check.sh", " ".join(f"'{a}'" for a in kit.inputs(p, "9x16") if "music" not in a and not a.endswith(".mp3"))
-    check.write_text(CHECK.format(cargo=shutil.which("cargo") or Path.home() / ".cargo/bin/cargo", args=args))
+    rules = home / "box.sb"
+    rules.write_text(BOX.format(target=target.resolve(), look=home.resolve() / "look", project=p.root.resolve()))
+    box = f"/usr/bin/sandbox-exec -f '{rules}'"
+    check.write_text(CHECK.format(cargo=shutil.which("cargo") or Path.home() / ".cargo/bin/cargo", args=args, box=box))
     check.chmod(0o755)
-    before = {f: f.read_bytes() for f in home.rglob("*.rs") if f.name != "custom.rs"}
+
+    def state() -> dict:
+        return {f: f.read_bytes() for f in home.rglob("*") if f.is_file() and f.name not in ("custom.rs", "scene-kit")
+                and "look" not in f.relative_to(home).parts}
+    before = state()
     prompt = json_agent.render("bespoke_hook", {
         "topic": topic["topic"], "angle": topic["angle"], "data": json.dumps(ready[0]["data"], ensure_ascii=False),
         "said": script_text({"scenes": script["scenes"][:1]}), "seconds": round(p.read_json(p.vo)[0]["dur"], 1)})
     await ClaudeSession(hub, prompt, home, json_agent.model_for(ctx, "bespoke_hook"),
                         ["Read", "Edit(src/templates/custom.rs)", "Write(src/templates/custom.rs)", "Bash(./check.sh)"],
-                        title=f"run {ctx.run_id} · opening scene").run(ctx)
-    if any(not f.exists() or f.read_bytes() != b for f, b in before.items()) or check.read_text().split("\n", 1)[0] != "#!/bin/bash":
+                        title=f"run {ctx.run_id} · opening scene", lean=True).run(ctx)
+    if state() != before:
         raise StepFailed("the agent changed more than its own scene")
     out = await kit.run(check, cwd=home)
-    exe = home / "scene-kit"
+    exe = home / "scene-kit-boxed"  # the render runs it inside the box as well
+    exe.write_text(f"#!/bin/bash\nexec {box} '{home}/scene-kit' \"$@\"\n")
+    exe.chmod(0o755)
     look = await kit.run(exe, "inspect", *kit.inputs(p, "9x16"), cwd=p.root)
     if "no problems found" not in look:
         raise StepFailed(f"the drawn scene has problems: {(look or out).strip()[-400:]}")

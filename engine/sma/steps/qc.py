@@ -36,7 +36,7 @@ async def qc(ctx: StepContext) -> dict:
     await ctx.log(f"score {r['score']:g} of 10, at least {v.qc_min_score} wanted")
     out = {"score": r["score"], "issues": r["issues"], "passed": r["score"] >= v.qc_min_score}
     if not out["passed"] and ctx.auto_reruns < v.qc_max_loops:
-        out |= {"rerun_from": r["fix_from"] or "storyboard", "rerun_note": "\n".join(
+        out |= {"rerun_from": r["fix_from"] or "storyboard", "rerun_optional": True, "rerun_note": "\n".join(
             f"scene {i['scene']}: {i['problem']} Fix: {i['fix']}" for i in r["issues"])}
     return out
 
@@ -52,8 +52,10 @@ async def caption_post(ctx: StepContext) -> dict:
         [r["youtube_description"], *(["\n".join(credits)] if credits else [])])}
     passed = ctx.inputs.get("qc", {}).get("passed", True)
     row = {"topic": topic["topic"], "title": script["title"], "script_json": json.dumps(script, ensure_ascii=False),
-           "video_path": ctx.inputs["render"]["mp4"], "caption": "\n".join([r["caption"], *(credits[:1])]),
-           "hashtags_json": json.dumps(r["hashtags"], ensure_ascii=False), "status": "ready" if passed else "needs_review", "ai_label": 1}
+           "video_path": ctx.inputs["render"]["mp4"], "caption": "\n".join([r["caption"], *credits]),
+           "hashtags_json": json.dumps(r["hashtags"], ensure_ascii=False), "ai_label": 1,
+           # A person approves this step in review mode; the runner then makes it "ready".
+           "status": "ready" if passed and ctx.config.autonomy.publish_mode != "review" else "needs_review"}
     have = ctx.conn.execute("select id from content where run_id=?", (ctx.run_id,)).fetchone()
     if have:
         cid = have["id"]

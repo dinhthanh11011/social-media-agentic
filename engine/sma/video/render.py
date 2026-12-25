@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Awaitable, Callable
 
 from .. import paths
+from ..proc import child
 from ..workflow.errors import StepFailed
 from .project import VideoProject
 
@@ -39,11 +40,9 @@ def kit_dir() -> Path:
 
 async def run(*argv, cwd: Path, env: dict | None = None, on_line: Callable[[str], None] | None = None) -> str:
     """Runs a program to its end; a cancelled step takes it down too."""
-    p = await asyncio.create_subprocess_exec(*map(str, argv), cwd=cwd, env={**os.environ, **(env or {})},
-                                             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
-                                             stderr=asyncio.subprocess.STDOUT)
     text, buf = "", ""
-    try:
+    async with child(*argv, cwd=cwd, env={**os.environ, **(env or {})}, stdin=asyncio.subprocess.DEVNULL,
+                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT) as p:
         while chunk := await p.stdout.read(4096):
             buf += chunk.decode(errors="replace")
             *lines, buf = re.split(r"[\r\n]", buf)
@@ -53,10 +52,6 @@ async def run(*argv, cwd: Path, env: dict | None = None, on_line: Callable[[str]
                     on_line(line)
         text += buf
         await p.wait()
-    finally:
-        if p.returncode is None:
-            p.kill()
-            await p.wait()
     if p.returncode:
         raise StepFailed(f"{Path(str(argv[0])).name} {argv[1] if len(argv) > 1 else ''} failed ({p.returncode}): {text.strip()[-900:]}")
     return text

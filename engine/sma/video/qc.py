@@ -7,6 +7,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 from ..config.schema import AppConfig
+from ..proc import child
 from .render import SIZES, TARGET_LUFS, probe, run
 
 FPS = 30
@@ -41,10 +42,9 @@ async def technical(mp4: Path, fmt: str, cfg: AppConfig) -> list[str]:
 
 
 async def frame(mp4: Path, at: float, width: int) -> Image.Image:
-    p = await asyncio.create_subprocess_exec(
-        "ffmpeg", "-v", "error", "-nostdin", "-ss", f"{at:.3f}", "-i", str(mp4), "-frames:v", "1", "-vf", f"scale={width}:-2",
-        "-f", "image2pipe", "-c:v", "png", "-", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
-    data, err = await p.communicate()
+    async with child("ffmpeg", "-v", "error", "-nostdin", "-ss", f"{at:.3f}", "-i", mp4, "-frames:v", "1", "-vf", f"scale={width}:-2",
+                     "-f", "image2pipe", "-c:v", "png", "-", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE) as p:
+        data, err = await p.communicate()
     if p.returncode or not data:
         raise RuntimeError(f"no frame at {at:.1f} s: {err.decode(errors='replace')[-200:]}")
     return Image.open(io.BytesIO(data)).convert("RGB")

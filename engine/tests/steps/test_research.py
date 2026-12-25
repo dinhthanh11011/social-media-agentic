@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import pytest
 
@@ -15,6 +17,16 @@ TOPIC = {"topic": "Why is the sea salty?", "angle": "Rivers bring salt", "why_no
          "hook_idea": "Rivers are fresh. The sea is not.", "image_ideas": ["salt flat", "river"]}
 FACTS = {"facts": [{"claim": f"c{i}", "source_url": f"https://site{i % 2}.org/{i}", "source_name": "S"} for i in range(4)],
          "correction": None}
+
+
+@pytest.fixture(autouse=True)
+def names(monkeypatch):
+    """No test asks a real name server."""
+    real = research.lookup
+
+    async def lookup(host):
+        return ["93.184.216.34"] if host.endswith(".org") else [] if host.endswith(".com") else await real(host)
+    monkeypatch.setattr(research, "lookup", lookup)
 
 
 def http(handler):
@@ -99,8 +111,23 @@ async def test_dead_source_is_sent_back(make_ctx, agent, monkeypatch):
 
 async def test_local_addresses_are_never_fetched():
     t = httpx.MockTransport(lambda r: pytest.fail("no request expected"))
-    urls = ["http://127.0.0.1:8765/x", "http://localhost/x", "http://10.0.0.1/"]
+    urls = ["http://127.0.0.1:8765/x", "http://localhost/x", "http://10.0.0.1/", "http://127.1:8765/", "http://[::1]/"]
     assert await research.dead_links(urls, t) == urls
+
+
+async def test_broken_addresses_and_unknown_hosts_are_dead_links():
+    t = httpx.MockTransport(lambda r: httpx.Response(200))
+    bad = ["https://site.org:abc/x", "http://[abc/x", "ftp://site.org/x", "https://made-up.com/"]
+    assert await research.dead_links([*bad, "https://site.org/"], t) == bad
+    assert await research.dead_links(["https://made-up.com/"], t) == []  # nothing answers: this computer is offline
+
+
+async def test_two_runs_do_not_take_the_same_topic(make_ctx, agent, conn):
+    other = {**TOPIC, "topic": "Why is ice slippery?"}
+    agent.answers = [TOPIC, TOPIC, other]
+    one, two = make_ctx("topic_pick"), make_ctx("topic_pick")
+    got = await asyncio.gather(research.topic_pick(one), research.topic_pick(two))
+    assert {g["topic"] for g in got} == {TOPIC["topic"], other["topic"]}
 
 
 async def test_run_json_gives_up_with_the_reason(make_ctx, agent):
