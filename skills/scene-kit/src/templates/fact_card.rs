@@ -43,7 +43,7 @@ pub fn draw<'a>(d: &FactCard, at: &At) -> Svgr<'a> {
     y += title.height() + 44.0;
     let a = at.cue(1, 2).max(0.5);
     out.push(pop(t, a, 450.0, y + card_h / 2.0, fframes::svgr!(
-        <g>{card("fact", X, y, W, card_h, t, Some(false))}{body.draw(450.0, y + 42.0, SOFT, "middle", t, a + 0.1)}</g>
+        <g>{card("fact", X, y, W, card_h, t, Some(false))}{body.draw(450.0, y + 42.0, SOFT, "middle", t, a)}</g>
     )));
     fframes::svgr!(<g>{out}</g>)
 }
@@ -69,7 +69,7 @@ fn wide<'a>(d: &FactCard, at: &At) -> Svgr<'a> {
             {has.then(|| pop(t, 0.0, 320.0, 415.0, medallion(d.icon, 320.0, 415.0, 140.0, t)))}
             {kicker}
             {title.draw(x, y, FG, "start", t, 0.1)}
-            {pop(t, a, x + w / 2.0, cy + card_h / 2.0, fframes::svgr!(<g>{card("fact", x, cy, w, card_h, t, Some(false))}{body.draw(x + 44.0, cy + 36.0, SOFT, "start", t, a + 0.1)}</g>))}
+            {pop(t, a, x + w / 2.0, cy + card_h / 2.0, fframes::svgr!(<g>{card("fact", x, cy, w, card_h, t, Some(false))}{body.draw(x + 44.0, cy + 36.0, SOFT, "start", t, a)}</g>))}
         </g>
     )
 }

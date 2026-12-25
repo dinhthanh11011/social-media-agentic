@@ -38,6 +38,9 @@ async def pexels(http: httpx.AsyncClient, query: str, n: int) -> list[Photo]:
                   f"{p['photographer']} / Pexels") for p in r.json().get("photos", [])]
 
 
+PATIENCE = 40  # a rest up to this many seconds is waited out
+
+
 class Pacer:
     """Keeps a free service within its limits: one call at a time, `gap` seconds apart, and none while it says no."""
 
@@ -46,6 +49,8 @@ class Pacer:
 
     async def get(self, http: httpx.AsyncClient, url: str, params: dict) -> httpx.Response:
         async with self.lock:
+            if 0 < self.closed - time.monotonic() <= PATIENCE:
+                await asyncio.sleep(self.closed - time.monotonic())
             now = time.monotonic()
             if now < self.closed:
                 raise RuntimeError(f"resting for {self.closed - now:.0f} s after too many requests")

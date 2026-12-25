@@ -57,7 +57,7 @@ impl At<'_> {
     /// The first element comes at once, so a scene never starts empty.
     pub fn cue(&self, k: usize, n: usize) -> f32 {
         let chunks = chunk_count(self.scene);
-        if k == 0 && self.cues.is_empty() {
+        if k == 0 {
             return 0.15;
         }
         if chunks == 0 {

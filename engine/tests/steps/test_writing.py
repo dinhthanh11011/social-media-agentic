@@ -15,7 +15,7 @@ SCRIPT = {"title": "T", "scenes": [
     {"beat": b, "lines": [LINE] * n} for b, n in [("hook", 2), ("raise", 4), *[("step", 4)] * 4, ("turn", 4), ("payoff", 4), ("close", 2)]]}
 EDIT = {"notes": ["tighter hook"], **SCRIPT}
 INPUTS = {"topic_pick": TOPIC, "research_facts": FACTS, "script": SCRIPT}
-FACT = {"template": "fact_card", "chap": ["01", "Cause"], "data": {"title": "Rain", "body": "It dissolves rock"}}
+FACT = {"template": "fact_card", "chap": ["01", "Cause"], "data": {"title": "Rain", "icon": "drop", "body": "It dissolves rock"}}
 PIC = {"template": "image_caption", "chap": ["01", "Cause"], "image_query": "salt flat", "data": {"image": "auto", "caption": "Salt"},
        "plan_b": {"title": "Salt stays", "body": "Only water leaves."}}
 BOARD = {"scenes": [

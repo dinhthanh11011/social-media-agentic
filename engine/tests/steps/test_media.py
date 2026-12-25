@@ -184,3 +184,13 @@ async def test_music_is_composed_when_the_download_fails(make_ctx, monkeypatch):
     ctx = make_ctx("music", INPUTS, cfg)
     assert (await media.music(ctx)) == {"track": "composed", "credit": None}
     assert (await loudness(project(ctx).music))[0] == pytest.approx(beds.BED_LUFS, abs=1.5)
+
+
+async def test_a_short_rest_is_waited_out(monkeypatch):
+    replies = [httpx.Response(429, headers={"retry-after": "0"}), httpx.Response(200, json={})]
+    pacer = stock.Pacer(0)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: replies.pop(0))) as http:
+        with pytest.raises(httpx.HTTPStatusError):
+            await pacer.get(http, "https://x.test", {})
+        pacer.closed = __import__("time").monotonic() + 0.05
+        assert (await pacer.get(http, "https://x.test", {})).status_code == 200
