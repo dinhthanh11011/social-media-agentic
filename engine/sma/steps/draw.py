@@ -37,6 +37,8 @@ def shape_problems(shapes: list[dict], lines: int, title: str = "") -> list[str]
             out.append(f"{where} ({s['kind']}) has neither fill nor stroke")
         if s["kind"] == "label" and title and s.get("text", "").casefold().strip(" .?!") in title.casefold() and len(s["text"].split()) > 1:
             out.append(f"{where}: the label repeats the title; remove it")
+        if s["kind"] == "path" and (m := s.get("move")) and m["kind"] in ("spin", "pulse") and not {"cx", "cy"} <= m.keys():
+            out.append(f"{where} (path) with {m['kind']} needs cx and cy")
         if s.get("at", 0) >= max(1, lines):
             out.append(f"{where}: at {s['at']}, but the lines are numbered 0 to {lines - 1}")
         for k, x in enumerate(s.get("shapes", [])):
@@ -98,7 +100,7 @@ async def _second_look(ctx, scenes, script, done, drawn, schema, lines) -> None:
         p.write_json(home / "scenes.json", some)
         for f in home.glob("*.png"):
             f.unlink()
-        times = [f"{4 * k + 2}s" for k in range(len(which))]
+        times = [f"{4 * k + 2.3:.1f}s" for k in range(len(which))]  # not a whole second: a turning part would look unmoved
         await kit.run(exe, "frame", *times, "--scenes", home / "scenes.json", "--brand", p.brand, "-o", home, cwd=home)
         tiles = []
         for t in times:

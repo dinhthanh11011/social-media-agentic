@@ -24,7 +24,8 @@ Colours: #rrggbb, or the channel's own accents `acc`, `acc_l`, `acc2` (cool), `c
 - `travel`: goes by dx, dy again and again, fading in and out (steam, rain, heat); use several with different `delay`
 - `float`: sways by dx, dy and back. `slide`: goes by dx, dy once and stays. `pulse`: swells around cx, cy.
 - `spin`: turns by dx degrees around cx, cy; 360 keeps turning
-The points cx, cy use the same coordinates as the shape itself.
+Without cx, cy a shape turns or swells around its own middle, a group around its (0, 0). A `path` needs them, in the coordinates of its `d`;
+for a group they are relative to the group.
 
 How to make it good:
 - One big subject that fills most of the canvas, nearly from top to bottom, and is recognised at once, even in a small thumbnail. Everything else supports it.

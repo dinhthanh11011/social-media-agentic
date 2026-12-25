@@ -93,7 +93,7 @@ async def _draw(ctx: StepContext, home: Path, target: Path, ready: list[dict]) -
     exe.write_text(f"#!/bin/bash\nexec {box} '{home}/scene-kit' \"$@\"\n")
     exe.chmod(0o755)
     look = await kit.run(exe, "inspect", *kit.inputs(p, "9x16"), cwd=p.root)
-    if "no problems found" not in look:
+    if "no problems found" not in look and ("[S00]" in look or "[S" not in look):  # other scenes are not this agent's work
         raise StepFailed(f"the drawn scene has problems: {(look or out).strip()[-400:]}")
     for f in sorted((home / "look").glob("*.png")):
         await ctx.artifact(f, "image", f"opening {f.stem}")

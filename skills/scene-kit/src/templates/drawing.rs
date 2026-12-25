@@ -52,10 +52,11 @@ pub struct Move {
     pub dx: f32,
     #[serde(default)]
     pub dy: f32,
+    /// Middle of a turn or a pulse; left out = the middle of the shape.
     #[serde(default)]
-    pub cx: f32,
+    pub cx: Option<f32>,
     #[serde(default)]
-    pub cy: f32,
+    pub cy: Option<f32>,
     #[serde(default = "three")]
     pub seconds: f32,
     /// Shifts the motion in time, so that several shapes do not move as one.
@@ -152,8 +153,20 @@ fn around(cx: f32, cy: f32, inner: String) -> String {
     format!("translate({cx:.2} {cy:.2}) {inner} translate({:.2} {:.2})", -cx, -cy)
 }
 
-/// Transform and opacity of a motion `t` seconds after its shape appeared.
-pub fn pose(m: &Move, t: f32) -> (String, f32) {
+/// The point a shape turns around, in the coordinates its motion is applied in: a group moves in its own.
+pub fn pivot(s: &Shape, m: &Move) -> (f32, f32) {
+    let own = match s.kind {
+        Kind::Rect => (s.x + s.w / 2.0, s.y + s.h / 2.0),
+        Kind::Circle | Kind::Ellipse | Kind::Label => (s.x, s.y),
+        Kind::Group | Kind::Path => (0.0, 0.0),
+    };
+    let (cx, cy) = (m.cx.unwrap_or(own.0), m.cy.unwrap_or(own.1));
+    // "Around itself", written in canvas coordinates.
+    if s.kind == Kind::Group && (cx, cy) == (s.x, s.y) { (0.0, 0.0) } else { (cx, cy) }
+}
+
+/// Transform and opacity of a motion around `c`, `t` seconds after its shape appeared.
+pub fn pose(m: &Move, c: (f32, f32), t: f32) -> (String, f32) {
     let s = m.seconds.max(0.2);
     let t = (t - m.delay).max(0.0);
     match m.kind {
@@ -171,14 +184,38 @@ pub fn pose(m: &Move, t: f32) -> (String, f32) {
         }
         Motion::Spin => {
             let deg = if m.dx.abs() >= 360.0 { m.dx * t / s } else { m.dx * inout(clamp01(t / s)) };
-            (around(m.cx, m.cy, format!("rotate({deg:.2})")), 1.0)
+            (around(c.0, c.1, format!("rotate({deg:.2})")), 1.0)
         }
         Motion::Pulse => {
             let k = 1.0 + 0.06 * (t / s * std::f32::consts::TAU).sin();
-            (around(m.cx, m.cy, format!("scale({k:.4})")), 1.0)
+            (around(c.0, c.1, format!("scale({k:.4})")), 1.0)
         }
         Motion::Flow => (String::new(), 1.0),
     }
+}
+
+/// Soft light around a shape, made of ever wider outlines. A blur filter would vanish inside a turning group and be cut off
+/// in a square around small shapes.
+fn halo<'a>(s: &Shape, sw: f32) -> Svgr<'a> {
+    let c = color(if s.fill.is_empty() { &s.stroke } else { &s.fill });
+    let reach = match s.kind {
+        Kind::Circle => (s.r * 0.7).clamp(24.0, 90.0),
+        _ => 60.0,
+    };
+    let layers: Vec<Svgr<'a>> = (1..=8)
+        .map(|k| {
+            let w = sw + reach * 2.0 * (k as f32 / 8.0);
+            let c = c.clone();
+            match s.kind {
+                Kind::Path => fframes::svgr!(<path d={s.d.clone()} fill="none" stroke={c} stroke-width={w} stroke-linecap="round" stroke-linejoin="round" opacity="0.045" />),
+                Kind::Circle => fframes::svgr!(<circle cx={s.x} cy={s.y} r={s.r} fill="none" stroke={c} stroke-width={w} opacity="0.055" />),
+                Kind::Ellipse => fframes::svgr!(<ellipse cx={s.x} cy={s.y} rx={s.w / 2.0} ry={s.h / 2.0} fill="none" stroke={c} stroke-width={w} opacity="0.055" />),
+                Kind::Rect => fframes::svgr!(<rect x={s.x} y={s.y} width={s.w} height={s.h} rx={s.r} fill="none" stroke={c} stroke-width={w} stroke-linejoin="round" opacity="0.055" />),
+                Kind::Label | Kind::Group => Svgr::empty(),
+            }
+        })
+        .collect();
+    fframes::svgr!(<g>{layers}</g>)
 }
 
 fn shape<'a>(s: &Shape, t: f32, appear: &dyn Fn(usize) -> f32, from: f32) -> Svgr<'a> {
@@ -192,6 +229,7 @@ fn shape<'a>(s: &Shape, t: f32, appear: &dyn Fn(usize) -> f32, from: f32) -> Svg
     let flow = s.motion.as_ref().filter(|m| m.kind == Motion::Flow);
     let dash = if flow.is_some() { format!("{:.1} {:.1}", sw * 3.2, sw * 2.8) } else { "none".into() };
     let run = flow.map_or(0.0, |m| -(t - a) / m.seconds.max(0.2) * sw * 12.0);
+    let light = if s.glow { halo(s, sw) } else { Svgr::empty() };
     let body: Svgr<'a> = match s.kind {
         Kind::Path => fframes::svgr!(<path d={s.d.clone()} fill={fill} stroke={stroke} stroke-width={sw} stroke-linecap="round" stroke-linejoin="round" stroke-dasharray={dash} stroke-dashoffset={run} />),
         Kind::Circle => fframes::svgr!(<circle cx={s.x} cy={s.y} r={s.r} fill={fill} stroke={stroke} stroke-width={sw} stroke-dasharray={dash} stroke-dashoffset={run} />),
@@ -200,18 +238,15 @@ fn shape<'a>(s: &Shape, t: f32, appear: &dyn Fn(usize) -> f32, from: f32) -> Svg
         Kind::Label => text(s.x, s.y, s.size, 800, if s.fill.is_empty() { FG } else { &fill }, "middle", s.text.clone()),
         Kind::Group => {
             let inner: Vec<Svgr<'a>> = s.shapes.iter().map(|c| shape(c, t, appear, a)).collect();
-            fframes::svgr!(<g transform={format!("translate({:.2} {:.2})", s.x, s.y)}>{inner}</g>)
+            fframes::svgr!(<g>{inner}</g>)
         }
     };
-    let (tf, mo) = s.motion.as_ref().map_or((String::new(), 1.0), |m| pose(m, t - a));
+    let body = if s.glow { fframes::svgr!(<g>{light}{body}</g>) } else { body };
+    let (tf, mo) = s.motion.as_ref().map_or((String::new(), 1.0), |m| pose(m, pivot(s, m), t - a));
     // What is there from the start does not fade in: the scene opens with its picture.
     let o = s.opacity * mo * if a <= 0.0 { 1.0 } else { clamp01((t - a) / 0.35) };
     let body = if tf.is_empty() { body } else { fframes::svgr!(<g transform={tf}>{body}</g>) };
-    if s.glow {
-        let copy = Shape { glow: false, opacity: 1.0, at: 0, ..s.clone() };
-        let halo = shape(&copy, t, appear, a);
-        return op(o, fframes::svgr!(<g><g filter="url(#f-shadow)" opacity="0.55">{halo}</g>{body}</g>));
-    }
+    let body = if s.kind == Kind::Group { mv(s.x, s.y, body) } else { body };
     op(o, body)
 }
 
@@ -274,7 +309,19 @@ mod tests {
     use super::*;
 
     fn go(kind: Motion, dx: f32, t: f32) -> (String, f32) {
-        pose(&Move { kind, dx, dy: 0.0, cx: 0.0, cy: 0.0, seconds: 2.0, delay: 0.0 }, t)
+        pose(&Move { kind, dx, dy: 0.0, cx: None, cy: None, seconds: 2.0, delay: 0.0 }, (0.0, 0.0), t)
+    }
+
+    #[test]
+    fn shapes_turn_around_themselves() {
+        let at = |json: &str| {
+            let s: Shape = serde_json::from_str(json).unwrap();
+            pivot(&s, s.motion.as_ref().unwrap())
+        };
+        assert_eq!(at(r#"{"kind":"group","x":500,"y":440,"move":{"kind":"spin","cx":0,"cy":0}}"#), (0.0, 0.0));
+        assert_eq!(at(r#"{"kind":"group","x":500,"y":440,"move":{"kind":"spin","cx":500,"cy":440}}"#), (0.0, 0.0));
+        assert_eq!(at(r#"{"kind":"rect","x":100,"y":0,"w":50,"h":20,"move":{"kind":"spin"}}"#), (125.0, 10.0));
+        assert_eq!(at(r#"{"kind":"circle","x":7,"y":8,"r":5,"move":{"kind":"pulse","cx":1,"cy":2}}"#), (1.0, 2.0));
     }
 
     #[test]

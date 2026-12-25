@@ -31,9 +31,9 @@ def fake_kit(monkeypatch, tmp_path):
 
 def test_shape_problems():
     assert draw.shape_problems(SHAPES, 2) == []
-    bad = [{"kind": "circle", "x": 1, "fill": "acc", "at": 1}, {"kind": "group", "at": 3, "shapes": [{"kind": "path", "d": "M0 0"}]}]
+    bad = [{"kind": "circle", "x": 1, "fill": "acc", "at": 1}, {"kind": "group", "at": 3, "shapes": [{"kind": "path", "d": "M0 0", "move": {"kind": "spin", "dx": 90}}]}]
     text = "\n".join(draw.shape_problems(bad, 2))
-    assert "needs `r`" in text and "shape 1.0 (path) has neither" in text and "at 3" in text and "from the start" in text
+    assert "needs cx and cy" in text and "needs `r`" in text and "shape 1.0 (path) has neither" in text and "at 3" in text and "from the start" in text
 
 
 async def test_drawings_are_looked_at_repaired_and_remembered(make_ctx, agent, fake_kit):
