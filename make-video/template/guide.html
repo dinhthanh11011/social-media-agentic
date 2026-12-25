@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- Template: copy this file + engine.js next to each other, then replace the set (HTML) and SCENES (script). -->
+<html><head><meta charset="utf-8"><title>Video guide</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=block" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 1000px; overflow: hidden; background: #111; }
+  body { font: 15px/1.45 Inter, sans-serif; color: #eee; -webkit-font-smoothing: antialiased; }
+  #stage { position: absolute; inset: 0; overflow: hidden; --accent: #d97757; --cap-bottom: 30px; }
+  #wall { position: absolute; inset: 0; background: linear-gradient(135deg, #1d2440, #2a1d2e); }
+  .win { position: absolute; border-radius: 12px; overflow: hidden; box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.08); }
+  .tbar { height: 40px; display: flex; align-items: center; padding-left: 16px; font-size: 13.5px; color: #ccc; background: #26262a; }
+  /* example set: a settings window and a terminal */
+  #app { left: 300px; top: 160px; width: 1000px; height: 600px; background: #1e1e22; }
+  #app .body { padding: 40px; } #app h2 { font: 600 22px Inter; margin-bottom: 24px; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 16px 18px; border: 1px solid #333; border-radius: 12px; margin-bottom: 12px; }
+  .tog { width: 42px; height: 24px; border-radius: 12px; background: #444; position: relative; }
+  .tog::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 9px; background: #fff; }
+  .tog.on { background: #2f6fd0; } .tog.on::after { left: 21px; }
+  #term { left: 250px; top: 140px; width: 1100px; height: 560px; background: #0c0c0c; }
+  #tt { padding: 16px 20px; font: 16px/1.65 'JetBrains Mono', monospace; white-space: pre; color: #ddd; }
+  .caret { display: inline-block; width: 9px; height: 18px; background: #ddd; vertical-align: -3px; }
+  .card { position: absolute; inset: 0; z-index: 99; display: grid; place-items: center; text-align: center; background: radial-gradient(900px 600px at 50% 40%, #2b2a3a, #121216); }
+  .card h1 { font: 700 54px Inter; letter-spacing: -1px; } .card p { font-size: 22px; color: #bbb; margin-top: 14px; }
+</style></head>
+<body>
+<div id="stage">
+ <div id="cam">
+  <div id="wall"></div>
+  <div id="app" class="win el"><div class="tbar">My App — Settings</div><div class="body"><h2>Integrations</h2>
+    <div class="row"><span>Sync with GitHub</span><div class="tog" id="tog"></div></div>
+    <div class="row"><span>Email digest</span><div class="tog on"></div></div></div></div>
+  <div id="term" class="win el"><div class="tbar">Terminal</div><div id="tt"></div></div>
+ </div>
+ <div class="card el" id="title"><div><h1>My App setup</h1><p>Two steps, one minute.</p></div></div>
+ <div class="card el" id="end"><div><h1>Done</h1><p>github.com/you/my-app</p></div></div>
+</div>
+<script src="engine.js"></script>
+<script>
+const { op, esc, blink } = V;
+// one scene per step; min = length without voice; the narration (window.VO) can only make a scene longer
+const SCENES = [
+  { min: 3, cursor: false, draw: (lt, c) => op('#title', 1) },
+  { min: 6, caption: ['1', 'Install the CLI', 'Any terminal works'],
+    cur: [[0, [1300, 760]]], cam: [[0, [1, 800, 500]], [0.6, [1.3, 760, 360]], [99, [1.3, 760, 360]]],
+    draw: (lt, c) => {
+      op('#term', c.vis(0, 99));
+      let h = '$ ' + esc(c.typed('npm install -g my-app', 0.8, 1.2));
+      if (lt > 2.4) h += '\n<span style="color:#7cc48b">added 1 package in 2s</span>\n$ ';
+      document.querySelector('#tt').innerHTML = h + (blink(lt) ? '<span class="caret"></span>' : '');
+    } },
+  { min: 6, caption: ['2', 'Turn on "Sync with GitHub"', 'Settings → Integrations'],
+    cur: [[0, [1000, 700]], [1.2, '#tog'], [99, '#tog']], clicks: [1.5],
+    cam: [[0, [1, 800, 500]], [0.8, [1.5, 800, 360]], [99, [1.5, 800, 360]]],
+    draw: (lt, c) => {
+      op('#app', 1);
+      document.querySelector('#tog').classList.toggle('on', lt > 1.5);
+      c.mark(0, '#tog', 'on', 1.8, 99, 'above');
+    } },
+  { min: 3, cursor: false, draw: (lt, c) => op('#end', c.vis(0, 99, .4)) },
+];
+window.ready = document.fonts.ready.then(() => makeVideo(SCENES));
+</script>
+</body></html>

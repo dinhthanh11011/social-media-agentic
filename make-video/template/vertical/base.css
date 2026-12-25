@@ -1,0 +1,76 @@
+/* Khung chung cho short dọc 9:16 (stage 900x1600): nền aurora, header, chương, karaoke, wipe, glass card. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 900px; height: 1600px; overflow: hidden; background: #05070b; }
+body { font: 24px/1.4 Inter, sans-serif; color: #eef2f6; -webkit-font-smoothing: antialiased; }
+:root { --acc: #2fe0c4; --acc-l: #a6fff0; --acc2: #7c8cff; --crit: #ff8a65; --warn: #ffb547; --bad: #ff5d6c; --dim: #8d99ab;
+        --line: rgba(255,255,255,.09); --ang: 0deg; --sh: 0%; --chap: var(--acc); }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+
+#bgw { position: absolute; inset: -200px; background: #05070b; }
+/* no CSS filter: a blur on big moving layers cost ~14 ms/frame; the gradients below are soft on their own */
+.blob { position: absolute; border-radius: 50%; opacity: .55; }
+#b1 { width: 900px; height: 900px; margin: -70px; background: radial-gradient(circle, rgba(47,224,196,.5) 0%, rgba(47,224,196,.22) 32%, rgba(47,224,196,.06) 55%, transparent 70%); }
+#b2 { width: 960px; height: 960px; margin: -70px; background: radial-gradient(circle, rgba(124,140,255,.45) 0%, rgba(124,140,255,.2) 32%, rgba(124,140,255,.05) 55%, transparent 70%); }
+#b3 { width: 740px; height: 740px; margin: -70px; background: radial-gradient(circle, rgba(255,138,101,.3) 0%, rgba(255,138,101,.13) 32%, rgba(255,138,101,.03) 55%, transparent 70%); }
+#grid { position: absolute; inset: 0; opacity: .5;
+    background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 56px 56px; -webkit-mask: radial-gradient(ellipse 70% 60% at 50% 45%, #000 30%, transparent 85%); }
+#pc { position: absolute; left: 0; top: 0; }
+#grain { position: absolute; inset: 0; z-index: 70; pointer-events: none; opacity: .035;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+#vig { position: absolute; inset: 0; z-index: 69; pointer-events: none; background: radial-gradient(ellipse 85% 70% at 50% 45%, transparent 55%, rgba(0,0,0,.55)); }
+
+#top { position: absolute; left: 96px; right: 96px; top: 64px; display: flex; align-items: center; justify-content: space-between; z-index: 80; }
+.brand { display: flex; align-items: center; gap: 13px; font: 800 25px Inter; letter-spacing: 1.5px; }
+.brand i, .logo i { border-radius: 11px; background: linear-gradient(135deg, var(--acc), var(--acc2)); display: grid; place-items: center; font-style: normal; color: #05070b; }
+.brand i { width: 40px; height: 40px; font: 900 18px Inter; box-shadow: 0 0 24px rgba(47,224,196,.45); }
+#chap { display: flex; align-items: center; gap: 12px; font: 700 19px Inter; letter-spacing: 1.5px; text-transform: uppercase; color: #dfe6ee;
+    padding: 8px 18px 8px 8px; border-radius: 30px; background: rgba(14,19,27,.88); border: 1px solid var(--line); }
+#chap b { font: 800 16px 'JetBrains Mono'; color: #05070b; background: var(--chap); border-radius: 20px; padding: 4px 10px; letter-spacing: 0; }
+#prog { position: absolute; left: 96px; right: 96px; top: 126px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.08); z-index: 80; overflow: hidden; }
+#prog b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--acc), var(--acc2)); box-shadow: 0 0 12px var(--acc); }
+#kshade { position: absolute; left: 0; right: 0; bottom: 0; height: 560px; z-index: 74; background: linear-gradient(transparent, rgba(3,5,8,.82) 55%); pointer-events: none; }
+#kara { position: absolute; left: 92px; right: 92px; bottom: 236px; z-index: 76; text-align: center; font: 800 43px/1.22 Inter; letter-spacing: -.6px;
+    text-shadow: 0 4px 24px rgba(0,0,0,.6); }
+#kara .kk { display: inline-block; margin: 0 .13em; opacity: .34; }
+#kara .kk.past { opacity: 1; }
+#kara .kk.now { opacity: 1; color: var(--chap); text-shadow: 0 0 22px rgba(47,224,196,.45); }
+#wipe { position: absolute; top: -200px; width: 520px; height: 2000px; z-index: 78; opacity: 0;
+    background: linear-gradient(90deg, transparent, rgba(47,224,196,.85) 35%, rgba(124,140,255,.9) 65%, transparent); filter: blur(6px); }
+#flash { position: absolute; inset: 0; z-index: 77; background: #bff8ee; opacity: 0; }
+
+.scene { position: absolute; left: 0; top: 0; width: 900px; height: 1600px; transform-origin: 450px 700px; }
+/* no backdrop-filter (~16 ms/frame): the bg behind is dark and smooth, so a slightly denser fill looks the same */
+.glass { background: linear-gradient(180deg, rgba(30,36,46,.72), rgba(16,20,28,.66)); border: 1px solid var(--line); border-radius: 28px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 30px 80px rgba(0,0,0,.45); }
+.glow { position: relative; }
+.glow::before { content: ''; position: absolute; inset: -1.5px; border-radius: inherit; padding: 2px; pointer-events: none;
+    background: conic-gradient(from var(--ang), transparent 0 55%, var(--acc) 72%, var(--acc-l) 78%, var(--acc2) 86%, transparent 95%);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.glow.c::before { background: conic-gradient(from var(--ang), transparent 0 55%, var(--crit) 72%, #ffd0bf 78%, var(--warn) 86%, transparent 95%); }
+.k { font: 700 19px Inter; letter-spacing: 3px; text-transform: uppercase; color: var(--acc); }
+.k.c { color: var(--crit); } .k.d { color: var(--dim); }
+.shim { background: linear-gradient(100deg, #fff 0 38%, var(--acc-l) 48%, #fff 58% 100%); background-size: 260% 100%; background-position: var(--sh) 0;
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+.kt .w { display: inline-block; }
+.abs { position: absolute; }
+.center { left: 0; right: 0; text-align: center; }
+.a { color: var(--acc); } .c { color: var(--crit); }
+#stage .v-mark span { font-size: 19px; padding: 5px 12px; }
+
+/* thanh so sánh dùng chung */
+.bars { position: absolute; left: 44px; width: 812px; padding: 30px; }
+.bar { margin-bottom: 24px; } .bar:last-child { margin-bottom: 0; }
+.bar .t { display: flex; justify-content: space-between; align-items: baseline; font: 700 26px Inter; margin-bottom: 10px; }
+.bar .t span { font: 800 30px Inter; }
+.track { height: 40px; border-radius: 12px; background: rgba(255,255,255,.06); position: relative; overflow: hidden; }
+.fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 12px; width: 0; }
+.fill.m { background: linear-gradient(90deg, var(--acc), var(--acc-l)); box-shadow: 0 0 20px rgba(47,224,196,.5); }
+.fill.o { background: #4a5870; } .fill.r { background: linear-gradient(90deg, #d9653f, var(--crit)); }
+.badge { position: absolute; font: 900 46px/1 Inter; color: #05070b; background: var(--acc); padding: 14px 22px; border-radius: 20px; z-index: 3; box-shadow: 0 16px 50px rgba(47,224,196,.3); }
+.badge.c { background: var(--crit); box-shadow: 0 16px 50px rgba(255,138,101,.35); }
+.h { font: 900 60px/1.1 Inter; letter-spacing: -1.5px; }
+.sub { font: 500 23px/1.35 Inter; color: var(--dim); }
+
+/* YouTube Shorts on tall phones (19.5:9) crops ~9 % off each side of a 9:16 video: keep everything >= ~90 px from the left/right edge */
+#safe { position: absolute; inset: 0; transform: scale(.84); transform-origin: 450px 700px; }
