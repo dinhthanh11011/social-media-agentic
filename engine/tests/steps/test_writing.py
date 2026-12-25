@@ -16,7 +16,8 @@ SCRIPT = {"title": "T", "scenes": [
 EDIT = {"notes": ["tighter hook"], **SCRIPT}
 INPUTS = {"topic_pick": TOPIC, "research_facts": FACTS, "script": SCRIPT}
 FACT = {"template": "fact_card", "chap": ["01", "Cause"], "data": {"title": "Rain", "body": "It dissolves rock"}}
-PIC = {"template": "image_caption", "chap": ["01", "Cause"], "image_query": "salt flat", "data": {"image": "auto", "caption": "Salt"}}
+PIC = {"template": "image_caption", "chap": ["01", "Cause"], "image_query": "salt flat", "data": {"image": "auto", "caption": "Salt"},
+       "plan_b": {"title": "Salt stays", "body": "Only water leaves."}}
 BOARD = {"scenes": [
     {"template": "hook_title", "chap": None, "data": {"line1": "Why is the sea", "keyword": "SALTY?"}},
     FACT, PIC, {**FACT, "image_query": "rain on rock"}, PIC,

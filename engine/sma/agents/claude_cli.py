@@ -138,5 +138,5 @@ class ClaudeSession:
                 if part.get("type") == "text" and part.get("text", "").strip():
                     await ctx.log(part["text"].strip()[:2000])
                 elif part.get("type") == "tool_use":
-                    await ctx.log(f"→ {part.get('name')} {json.dumps(part.get('input', {}))[:300]}")
+                    await ctx.log(f"→ {part.get('name')} {json.dumps(part.get("input", {}), ensure_ascii=False)[:300]}")
         return ev if ev.get("type") == "result" else None

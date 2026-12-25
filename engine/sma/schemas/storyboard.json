@@ -83,6 +83,27 @@
      },
      "data": {
       "type": "object"
+     },
+     "plan_b": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "title",
+       "body"
+      ],
+      "description": "Only with image_caption: the fact card shown if no photo is found",
+      "properties": {
+       "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "body": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 110
+       }
+      }
      }
     }
    },

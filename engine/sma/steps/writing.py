@@ -122,6 +122,8 @@ def storyboard_problems(board: dict, script: dict, schemas: dict[str, dict], pic
             out.append(f"scene {i}: sub_runs has more than 46 characters in all")
         if t == "image_caption" and not s.get("image_query"):
             out.append(f"scene {i}: image_caption needs an image_query")
+        if t == "image_caption" and not s.get("plan_b"):
+            out.append(f"scene {i}: image_caption needs a plan_b")
         if i and t == scenes[i - 1]["template"]:
             out.append(f"scenes {i - 1} and {i} both use {t}")
         if (s["chap"] is None) != (i in (0, len(scenes) - 1)):

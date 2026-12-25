@@ -58,6 +58,7 @@ class Limits(_G):
 class Video(_G):
     min_seconds: int = Field(60, ge=5)
     max_seconds: int = Field(90, ge=5)
+    formats: list[Literal["9x16", "16x9", "1x1", "4x5"]] = Field(default_factory=lambda: ["9x16"], min_length=1)
     render_mode: Literal["kit", "bespoke", "auto"] = "auto"
     tts_provider: Literal["edge", "gemini"] = "edge"
     voice: dict[str, str] = Field(
