@@ -81,10 +81,10 @@ docs/notes/spike-voice.md
 - Modify: `skills/make-video/template/*/.cargo/config.toml` (delete the `target-dir` line), `skills/make-video/scripts/newff.sh` (SFX source → `skills/scene-kit/sfx`), `skills/make-video/SKILL.md` (note the repo location)
 - Create: `skills/scene-kit/sfx/gen_sfx.sh`
 
-- [ ] **Step 1:** `git mv make-video skills/make-video`. Remove the hard-coded `/Users/hao.nguyen/...` target dir; builds use `CARGO_TARGET_DIR` from the engine.
-- [ ] **Step 2:** Write `gen_sfx.sh`. It generates `whoosh_s.wav` (0.6 s band-passed pink noise with a rising sweep and fade), `pop_s.wav` (60 ms 880→440 Hz sine with exp decay), `click_s.wav` (15 ms noise burst) and `typing_s.wav` (8 random clicks over 0.8 s), using `ffmpeg -f lavfi`, at 48 kHz mono, peak −3 dBFS.
-- [ ] **Step 3:** Verify: `bash skills/scene-kit/sfx/gen_sfx.sh && ffprobe` on each file shows the expected durations. `grep -r "hao.nguyen" skills/` returns nothing.
-- [ ] **Step 4:** Commit: `chore: move make-video into skills, generate SFX locally`.
+- [x] **Step 1:** `git mv make-video skills/make-video`. Remove the hard-coded `/Users/hao.nguyen/...` target dir; builds use `CARGO_TARGET_DIR` from the engine.
+- [x] **Step 2:** Write `gen_sfx.sh`. It generates `whoosh_s.wav` (0.6 s band-passed pink noise with a rising sweep and fade), `pop_s.wav` (60 ms 880→440 Hz sine with exp decay), `click_s.wav` (15 ms noise burst) and `typing_s.wav` (8 random clicks over 0.8 s), using `ffmpeg -f lavfi`, at 48 kHz mono, peak −3 dBFS.
+- [x] **Step 3:** Verify: `bash skills/scene-kit/sfx/gen_sfx.sh && ffprobe` on each file shows the expected durations. `grep -r "hao.nguyen" skills/` returns nothing.
+- [x] **Step 4:** Commit: `chore: move make-video into skills, generate SFX locally`.
 
 ### Task 2: Voice spike (en + vi)
 

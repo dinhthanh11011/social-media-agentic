@@ -12,8 +12,8 @@ Last update: 2026-12-25 22:5x (Asia/Ho_Chi_Minh). Branch: `phase1-foundation`. `
 ## Status
 - Tasks 1–13: complete (see ledger). Studio UI was redesigned in the same change; rules in `docs/notes/studio-ui.md`,
   screenshots `docs/notes/phase1/ui-*.png`.
-- Task 14 (acceptance, final review, roadmap ticks, finishing branch): NOT started — next.
-- Phase 2 plan exists: `docs/superpowers/plans/2026-12-25-phase2-video-pipeline.md` (not started).
+- Task 14: complete; review findings fixed. Only open item: bootstrap on a clean machine.
+- Phase 2 is in progress: see `git log` and the checkboxes in `docs/superpowers/plans/2026-12-25-phase2-video-pipeline.md`.
 
 ## Not checked by hand
 Automatic clicking is blocked on this Mac (no Accessibility permission), so buttons were not clicked. The calls behind
@@ -29,6 +29,4 @@ typing in the terminal, drag to reorder steps, colour pickers, saving an API key
 
 ## Task 14 pointers
 The LaunchAgent engine must be restarted once to load the new `cols`/`rows` of `POST /terminals` (ends open terminals).
-Task 14: `make test`, usage-limit sim (fake_claude FAKE_MODE=limit) + budget block, roadmap ticks with evidence,
-final whole-branch review via `review-package` on the most capable model, one fix pass, finishing-a-development-branch
-(do NOT merge/push to main without asking).
+Do NOT merge or push to main without asking.

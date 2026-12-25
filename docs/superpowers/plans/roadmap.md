@@ -6,8 +6,8 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 
 | Giai đoạn | Kế hoạch chi tiết | Trạng thái |
 |---|---|---|
-| 1. Nền (engine + Studio khung) | [2026-12-25-phase1-foundation.md](2026-12-25-phase1-foundation.md) | chưa bắt đầu |
-| 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | chưa bắt đầu |
+| 1. Nền (engine + Studio khung) | [2026-12-25-phase1-foundation.md](2026-12-25-phase1-foundation.md) | xong 2026-12-25, trừ ô bootstrap trên máy sạch |
+| 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | đang làm |
 | 3. Đăng bài | viết sau khi xong GĐ 2 | — |
 | 4. Tương tác + số liệu | viết sau khi xong GĐ 3 | — |
 | 5. Học + tự cải thiện | viết sau khi xong GĐ 4 | — |
@@ -16,18 +16,31 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 ## Giai đoạn 1: Nền
 
 - [ ] `scripts/bootstrap.sh` trên máy sạch cài đủ toolchain (uv, Rust, ffmpeg); `make test` xanh (engine pytest + `swift test`)
-- [ ] Engine chạy như LaunchAgent, tự khởi động lại khi bị kill
-- [ ] Config 4 tầng: đặt khóa ở Global rồi ghi đè ở Channel; Studio hiện đúng giá trị hiệu lực và tầng nguồn; `publishing.ai_label=false` bị từ chối
-- [ ] Tạo được platform, account và channel (chọn ngôn ngữ en/vi) trong Studio
-- [ ] Trang Workflows: sửa workflow demo (bật/tắt bước, đổi tham số, đặt cổng duyệt) và lưu thành phiên bản mới
-- [ ] Chạy workflow demo từ Studio: tiến độ % từng bước cập nhật realtime, log chạy trực tiếp, mở được file sinh ra
-- [ ] Cổng duyệt: run dừng ở trạng thái `waiting_approval`; bấm Duyệt thì chạy tiếp, bấm Từ chối thì bị hủy
-- [ ] Chạy lại từ một bước giữa chừng: các bước phía trước giữ nguyên output
-- [ ] Kill engine khi run đang chạy, khởi động lại thì run tự tiếp tục
-- [ ] Bước `demo.claude` chạy `claude` CLI thật: terminal nhúng trong Studio hiện output trực tiếp, agent báo % qua `sma progress`
-- [ ] Mở được terminal `claude` tương tác ngay trong Studio
-- [ ] Giả lập chạm giới hạn sử dụng Claude: bước chuyển sang `waiting_limit` rồi tự chạy lại khi đến giờ
-- [ ] Vượt `budget.monthly_cap_usd` → run mới bị chặn ở trạng thái `blocked_budget`
+  - Chưa tick: `make test` xanh (102 pytest, 26 swift test) và `scripts/bootstrap.sh` chạy sạch trên máy này, nhưng chưa thử trên máy chưa cài gì
+- [x] Engine chạy như LaunchAgent, tự khởi động lại khi bị kill
+  - Bằng chứng (2026-12-25): kill tiến trình, launchd tự chạy lại (ledger Task 10)
+- [x] Config 4 tầng: đặt khóa ở Global rồi ghi đè ở Channel; Studio hiện đúng giá trị hiệu lực và tầng nguồn; `publishing.ai_label=false` bị từ chối
+  - Bằng chứng (2026-12-25): `LiveEngineTests.testChannelInheritsOverridesAndResets`; API trả 422 cho `ai_label=false`; ảnh `docs/notes/phase1/ui-*.png`
+- [x] Tạo được platform, account và channel (chọn ngôn ngữ en/vi) trong Studio
+  - Bằng chứng (2026-12-25): `LiveEngineTests` gọi đúng các API mà nút trong Studio dùng; chưa bấm tay
+- [x] Trang Workflows: sửa workflow demo (bật/tắt bước, đổi tham số, đặt cổng duyệt) và lưu thành phiên bản mới
+  - Bằng chứng (2026-12-25): `LiveEngineTests.testWorkflowEditSavesNewVersion`; ảnh trang Workflows; chưa bấm tay
+- [x] Chạy workflow demo từ Studio: tiến độ % từng bước cập nhật realtime, log chạy trực tiếp, mở được file sinh ra
+  - Bằng chứng (2026-12-25): chạy trên engine thật, ảnh `docs/notes/phase1/`
+- [x] Cổng duyệt: run dừng ở trạng thái `waiting_approval`; bấm Duyệt thì chạy tiếp, bấm Từ chối thì bị hủy
+  - Bằng chứng (2026-12-25): script nghiệm thu: duyệt thì chạy tiếp, từ chối thì `cancelled`
+- [x] Chạy lại từ một bước giữa chừng: các bước phía trước giữ nguyên output
+  - Bằng chứng (2026-12-25): `LiveEngineTests` + `test_runner.py`
+- [x] Kill engine khi run đang chạy, khởi động lại thì run tự tiếp tục
+  - Bằng chứng (2026-12-25): thử cả SIGKILL và SIGTERM, run tự chạy tiếp và `succeeded`
+- [x] Bước `demo.claude` chạy `claude` CLI thật: terminal nhúng trong Studio hiện output trực tiếp, agent báo % qua `sma progress`
+  - Bằng chứng (2026-12-25): chạy claude thật 2 lần ($0.22 và $0.14), có tiến độ từ `sma progress`
+- [x] Mở được terminal `claude` tương tác ngay trong Studio
+  - Bằng chứng (2026-12-25): ảnh chụp terminal trong Studio; chưa gõ phím bằng tay
+- [x] Giả lập chạm giới hạn sử dụng Claude: bước chuyển sang `waiting_limit` rồi tự chạy lại khi đến giờ
+  - Bằng chứng (2026-12-25): claude giả báo hết hạn mức → `waiting_limit` → tự chạy lại → `succeeded`
+- [x] Vượt `budget.monthly_cap_usd` → run mới bị chặn ở trạng thái `blocked_budget`
+  - Bằng chứng (2026-12-25): hạ trần ngân sách → run mới `blocked_budget`; chạy lại run đó cũng bị chặn (`test_rerun_respects_budget`)
 
 ## Giai đoạn 2: Dựng video
 
@@ -78,3 +91,4 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 | Ngày | Ghi chú |
 |---|---|
 | 2026-12-25 | Duyệt spec. Kênh đầu: "Why?" (en). Viết roadmap và kế hoạch GĐ 1–2 |
+- 2026-12-25: nghiệm thu giai đoạn 1; review tìm ra 12 lỗi, đã sửa hết kèm test. Còn 1 ô: thử bootstrap trên máy sạch. Bắt đầu giai đoạn 2.
