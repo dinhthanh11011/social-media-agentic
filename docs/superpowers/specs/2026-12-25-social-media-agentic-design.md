@@ -118,6 +118,7 @@ Người dùng chọn A.
 
 | Nhóm | Khóa ví dụ |
 |---|---|
+| `content` | `language`: en \| vi (en). Đặt ở tầng kênh, quyết định giọng đọc mặc định, quốc gia nguồn trend (en→US, vi→VN), ngôn ngữ prompt, kịch bản, caption, hashtag, và tốc độ đọc dùng để tính độ dài |
 | `autonomy` | `publish_mode`: auto \| review (review) · `engage_mode`: auto \| review \| off (auto) · `review_timeout_hours`: hết hạn thì bỏ qua hay tự đăng (bỏ qua) |
 | `self_improve` | `soft_changes`: auto \| propose \| off (auto) · `skill_changes`: propose \| off (propose) · `code_changes`: propose \| off (propose) · `experiments_enabled` (true) · `rnd_schedule` (hằng tuần) |
 | `cadence` | `videos`: N video mỗi D ngày (1/1) · `posting_windows`: các khung giờ theo timezone kênh · `min_gap_minutes` · `max_per_day` |

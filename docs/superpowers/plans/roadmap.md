@@ -1,0 +1,80 @@
+# Roadmap: Social Media Agentic
+
+Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-social-media-agentic-design.md)
+
+Đây là nơi theo dõi tiến độ tổng. Mỗi giai đoạn chỉ coi là xong khi **mọi** ô nghiệm thu đã được tick và ghi kèm bằng chứng: lệnh đã chạy, ảnh chụp, hoặc link run. Kế hoạch chi tiết của giai đoạn N+1 chỉ được viết khi giai đoạn N đã nghiệm thu.
+
+| Giai đoạn | Kế hoạch chi tiết | Trạng thái |
+|---|---|---|
+| 1. Nền (engine + Studio khung) | [2026-12-25-phase1-foundation.md](2026-12-25-phase1-foundation.md) | chưa bắt đầu |
+| 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | chưa bắt đầu |
+| 3. Đăng bài | viết sau khi xong GĐ 2 | — |
+| 4. Tương tác + số liệu | viết sau khi xong GĐ 3 | — |
+| 5. Học + tự cải thiện | viết sau khi xong GĐ 4 | — |
+| 6. Nhiều kênh + kênh tiếng Việt | viết sau khi xong GĐ 5 | — |
+
+## Giai đoạn 1: Nền
+
+- [ ] `scripts/bootstrap.sh` trên máy sạch cài đủ toolchain (uv, Rust, ffmpeg); `make test` xanh (engine pytest + `swift test`)
+- [ ] Engine chạy như LaunchAgent, tự khởi động lại khi bị kill
+- [ ] Config 4 tầng: đặt khóa ở Global rồi ghi đè ở Channel; Studio hiện đúng giá trị hiệu lực và tầng nguồn; `publishing.ai_label=false` bị từ chối
+- [ ] Tạo được platform, account và channel (chọn ngôn ngữ en/vi) trong Studio
+- [ ] Trang Workflows: sửa workflow demo (bật/tắt bước, đổi tham số, đặt cổng duyệt) và lưu thành phiên bản mới
+- [ ] Chạy workflow demo từ Studio: tiến độ % từng bước cập nhật realtime, log chạy trực tiếp, mở được file sinh ra
+- [ ] Cổng duyệt: run dừng ở trạng thái `waiting_approval`; bấm Duyệt thì chạy tiếp, bấm Từ chối thì bị hủy
+- [ ] Chạy lại từ một bước giữa chừng: các bước phía trước giữ nguyên output
+- [ ] Kill engine khi run đang chạy, khởi động lại thì run tự tiếp tục
+- [ ] Bước `demo.claude` chạy `claude` CLI thật: terminal nhúng trong Studio hiện output trực tiếp, agent báo % qua `sma progress`
+- [ ] Mở được terminal `claude` tương tác ngay trong Studio
+- [ ] Giả lập chạm giới hạn sử dụng Claude: bước chuyển sang `waiting_limit` rồi tự chạy lại khi đến giờ
+- [ ] Vượt `budget.monthly_cap_usd` → run mới bị chặn ở trạng thái `blocked_budget`
+
+## Giai đoạn 2: Dựng video
+
+- [ ] make-video đã chuyển vào `skills/`, không còn đường dẫn cứng của máy khác; SFX tự sinh bằng ffmpeg
+- [ ] Spike giọng đọc có kết luận ghi trong `docs/notes/spike-voice.md` (edge-tts en + vi: chất lượng giọng, độ khớp phụ đề, font có dấu)
+- [ ] scene-kit render từ `scenes.json` + `brand.json`, không build lại Rust mỗi video; đủ 10 template; `inspect` không báo thiếu glyph ở cả en và vi
+- [ ] Workflow `make_video` chạy trọn từ trend_scan đến caption_post cho kênh "Why?" (en)
+- [ ] Video 60–90 s, 1080×1920, âm lượng −16 ±1 LUFS, độ dài audio = độ dài video (±0,05 s), phụ đề karaoke khớp giọng
+- [ ] QC tự chấm điểm; điểm dưới ngưỡng thì tự quay lại storyboard (tối đa `video.qc_max_loops` vòng)
+- [ ] Không có key Pexels hay Gemini vẫn ra video thuần motion graphics; có Pexels key thì có ảnh stock
+- [ ] Đổi kênh sang `content.language=vi` → giọng, nguồn trend và kịch bản đều chuyển sang tiếng Việt, ra được 1 video
+- [ ] Đo trên 3 video liên tiếp: thời gian trung bình ≤ 15 phút mỗi video, chi phí ghi nhận ≤ $1 mỗi video
+- [ ] Chế độ `auto`: cảnh hook do agent viết riêng (bespoke), build và render được trong slot riêng
+
+## Giai đoạn 3: Đăng bài (tiêu chí sơ bộ)
+
+- [ ] Spike Camoufox và Patchright với TikTok Studio web, chọn một và ghi lý do
+- [ ] Onboarding tài khoản: Studio mở profile riêng, người dùng tự tạo hoặc đăng nhập tài khoản, app lưu profile và chạy làm nóng `publishing.warmup_days` ngày
+- [ ] Adapter `tiktok.browser.publish` đăng được video kèm caption, hashtag và nhãn AI; gặp CAPTCHA thì dừng, đánh dấu account và gửi thông báo
+- [ ] Trang Review (xem video, sửa caption, duyệt / từ chối / làm lại) và trang Calendar
+- [ ] Scheduler tôn trọng `cadence` (N video mỗi D ngày, khung giờ đăng, khoảng cách tối thiểu)
+- [ ] Đăng thật 5 video lên kênh "Why?" và ghi lại reach (theo dõi rủi ro 0 view khi đăng từ web)
+
+## Giai đoạn 4: Tương tác + số liệu (tiêu chí sơ bộ)
+
+- [ ] `collect_metrics` lấy số liệu từng video ở mốc 1 h, 24 h, 72 h, 7 ngày và số liệu kênh hằng ngày
+- [ ] Trang Analytics và Dashboard có số liệu thật
+- [ ] `engage` trả lời bình luận trên video của mình theo persona, trong hạn mức; hoạt động trong ngách (xem, like) trong hạn mức
+- [ ] Thông báo qua macOS và Telegram cho các sự kiện cần người
+
+## Giai đoạn 5: Học + tự cải thiện (tiêu chí sơ bộ)
+
+- [ ] `learn` cập nhật playbook của kênh, và playbook được đưa vào prompt script/storyboard
+- [ ] Thử nghiệm A/B: tạo biến thể, đăng xen kẽ, kết luận trên số liệu 72 h
+- [ ] Trang Proposals; đề xuất loại skill/code tạo trên git branch, chạy test, duyệt thì merge, engine khởi động lại và tự rollback nếu lỗi
+- [ ] `rnd_scout` chạy hằng tuần và tạo đề xuất có nguồn
+
+## Giai đoạn 6: Nhiều kênh + kênh tiếng Việt (tiêu chí sơ bộ)
+
+- [ ] 3 kênh chạy song song trong giới hạn slot và ngân sách
+- [ ] Kênh tiếng Việt chạy thật; theo dõi trạng thái affiliate TikTok Shop VN
+- [ ] Proxy riêng cho từng account (tùy chọn) và cảnh báo khi các account dùng chung IP
+- [ ] Bước `character` (khi `video.characters=recurring`): nhân vật nhất quán qua các video
+- [ ] Gắn sản phẩm khi kênh đủ điều kiện, tối đa `publishing.max_shoppable_per_day` video mỗi ngày
+
+## Nhật ký
+
+| Ngày | Ghi chú |
+|---|---|
+| 2026-12-25 | Duyệt spec. Kênh đầu: "Why?" (en). Viết roadmap và kế hoạch GĐ 1–2 |
