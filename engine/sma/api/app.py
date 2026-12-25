@@ -15,7 +15,7 @@ from ..config.schema import json_schema
 from ..config.store import ConfigError, ConfigStore
 from ..events import EventBus
 from ..workflow.defs import WorkflowError, WorkflowRepo
-from ..workflow.runner import Runner
+from ..workflow.runner import InvalidTransition, Runner
 from ..workflow.steps import registry
 
 
@@ -129,6 +129,10 @@ def create_app(state: EngineState) -> FastAPI:
     @app.exception_handler(WorkflowError)
     async def _wf_err(_, e: WorkflowError):
         return JSONResponse({"message": str(e)}, status_code=422)
+
+    @app.exception_handler(InvalidTransition)
+    async def _transition(_, e: InvalidTransition):
+        return JSONResponse({"message": str(e)}, status_code=409)
 
     @app.get("/health")
     async def health():

@@ -1,0 +1,149 @@
+import Foundation
+import Observation
+import StudioCore
+
+@Observable @MainActor
+final class AppModel {
+    var client: EngineClient?
+    var online = false
+    let store = RunStore()
+    var workflows: [WorkflowSummary] = []
+    var channels: [Channel] = []
+    var accounts: [Account] = []
+    var platforms: [Platform] = []
+    var terminals: [TerminalInfo] = []
+    var lastError: String?
+    var page: Page = .workflows
+    var selectedRun: Int?
+    var selectedWorkflow: String?
+    var runsTab: WorkflowsView.Tab = .runs
+    var selectedTerminal: String?
+    private var started = false
+
+    var waitingApprovals: Int { store.runs.values.filter { $0.status == .waitingApproval }.count }
+    var activeRuns: Int { store.runs.values.filter { $0.status.isActive }.count }
+
+    func channelName(_ id: Int?) -> String {
+        guard let id else { return "—" }
+        return channels.first { $0.id == id }?.name ?? "#\(id)"
+    }
+
+    func start() {
+        guard !started else { return }
+        started = true
+        Task { await connectLoop() }
+    }
+
+    private func connectLoop() async {
+        while client == nil {
+            if let tok = TokenStore.engineToken() {
+                client = EngineClient(token: tok)
+            } else {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
+        guard let client else { return }
+        online = await client.health()
+        await reloadAll()
+        let stream = EventStream(baseURL: client.baseURL, token: client.token, sinceId: store.lastEventId)
+        stream.onConnectionChange = { [weak self] up in
+            Task { @MainActor in
+                guard let self else { return }
+                let was = self.online
+                self.online = up
+                if up && !was { await self.reloadAll() }
+            }
+        }
+        for await e in stream.events() {
+            online = true
+            store.apply(e)
+            await react(to: e)
+        }
+    }
+
+    private func react(to e: EngineEvent) async {
+        switch e.type {
+        case "workflow.updated": await reloadWorkflows()
+        case "channel.updated": await reloadEntities()
+        case "terminal.opened", "terminal.closed": terminals = (try? await client?.terminals()) ?? terminals
+        case "run.updated":
+            if let id = e.payload["run_id"]?.intValue, store.runs[id] == nil || store.steps[id] == nil {
+                await loadRun(id)
+            }
+        default: break
+        }
+    }
+
+    func open(_ link: DeepLink) {
+        page = .workflows
+        switch link {
+        case .run(let id): runsTab = .runs; selectedRun = id; Task { await loadRun(id) }
+        case .workflow(let name): runsTab = .templates; selectedWorkflow = name
+        case .terminal(let id): page = .terminals; selectedTerminal = id
+        }
+    }
+
+    func reloadAll() async {
+        await reloadWorkflows()
+        await reloadEntities()
+        if let runs = try? await client?.runs(limit: 200) { store.ingest(runs) }
+        terminals = (try? await client?.terminals()) ?? []
+    }
+
+    func reloadWorkflows() async { workflows = (try? await client?.workflows()) ?? workflows }
+
+    func reloadEntities() async {
+        guard let client else { return }
+        platforms = (try? await client.platforms()) ?? platforms
+        accounts = (try? await client.accounts()) ?? accounts
+        channels = (try? await client.channels()) ?? channels
+    }
+
+    func loadRun(_ id: Int) async {
+        guard let d = try? await client?.run(id) else { return }
+        store.ingest(d)
+    }
+
+    /// Starts an interactive Claude terminal and shows it on the Terminals page.
+    func newClaudeTerminal() {
+        act { c in
+            let t = try await c.newClaudeTerminal()
+            let list = (try? await c.terminals()) ?? []
+            await MainActor.run {
+                self.terminals = list
+                self.open(.terminal(t.id))
+            }
+        }
+    }
+
+    /// Runs an action and surfaces its error in the UI.
+    func act(_ f: @escaping (EngineClient) async throws -> Void) {
+        guard let client else { lastError = "Engine offline"; return }
+        Task {
+            do { try await f(client) } catch { lastError = error.localizedDescription }
+        }
+    }
+}
+
+enum EngineControl {
+    static let label = "com.socialagentic.engine"
+    static var domain: String { "gui/\(getuid())" }
+    static var plist: String { NSHomeDirectory() + "/Library/LaunchAgents/\(label).plist" }
+    static var logPath: String { NSHomeDirectory() + "/Library/Logs/SocialAgentic/engine.log" }
+
+    @discardableResult
+    static func launchctl(_ args: [String]) -> Int32 {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = args
+        try? p.run()
+        p.waitUntilExit()
+        return p.terminationStatus
+    }
+
+    static func start() {
+        if launchctl(["kickstart", "\(domain)/\(label)"]) != 0 { launchctl(["bootstrap", domain, plist]) }
+    }
+
+    static func stop() { launchctl(["bootout", "\(domain)/\(label)"]) }
+}

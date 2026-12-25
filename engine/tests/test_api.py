@@ -142,3 +142,20 @@ def test_engine_state_creates_token_on_open(memory_keyring, monkeypatch):
     s = EngineState.open(paths.home())
     assert memory_keyring.get_password("SocialAgentic", "engine-token")
     s.conn.close()
+
+
+async def test_approve_running_step_returns_409(client):
+    y = "name: slow\nsteps:\n  - {id: a, type: demo.sleep, gate: true, params: {seconds: 0.5, ticks: 5}}\n"
+    await client.put("/workflows/slow", json={"yaml": y})
+    rid = (await client.post("/runs", json={"workflow": "slow"})).json()["id"]
+    await wait_for(client, rid, {"running"})
+    assert (await client.post(f"/runs/{rid}/steps/a/approve")).status_code == 409
+
+
+def test_access_log_redacts_token():
+    import logging
+    from sma.cli import RedactToken
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                            ("127.0.0.1", "GET", "/events?since_id=3&token=SECRET123", "1.1", 101), None)
+    RedactToken().filter(rec)
+    assert "SECRET123" not in rec.getMessage() and "token=***" in rec.getMessage()

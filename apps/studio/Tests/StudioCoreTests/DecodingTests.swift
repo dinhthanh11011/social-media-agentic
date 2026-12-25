@@ -29,3 +29,16 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(v.source["video.min_seconds"], "default")
     }
 }
+
+final class DeepLinkTests: XCTestCase {
+    func testParsesRunLink() {
+        XCTAssertEqual(DeepLink(url: URL(string: "socialagentic://run/42")!), .run(42))
+        XCTAssertEqual(DeepLink(url: URL(string: "socialagentic://workflow/demo")!), .workflow("demo"))
+        XCTAssertNil(DeepLink(url: URL(string: "https://run/42")!))
+        XCTAssertEqual(DeepLink(url: URL(string: "socialagentic://terminal/t3")!), .terminal("t3"))
+    }
+
+    func testFmtSqliteTimestampIsUTC() {
+        XCTAssertEqual(SqlTime.parse("2026-12-25 09:30:37")?.timeIntervalSince1970, 1798191037)
+    }
+}

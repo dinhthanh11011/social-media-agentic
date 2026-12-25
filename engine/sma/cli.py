@@ -1,12 +1,26 @@
 """`sma` command line: serve | progress | run."""
 import argparse
 import asyncio
+import logging
 import os
+import re
 import sys
 
 import httpx
 
 DEFAULT_PORT = 8765
+_TOKEN_RE = re.compile(r"token=[^&\s\"]+")
+
+
+class RedactToken(logging.Filter):
+    """WebSocket URLs carry the engine token in the query; keep it out of the log file."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.args:
+            record.args = tuple(_TOKEN_RE.sub("token=***", a) if isinstance(a, str) else a for a in record.args)
+        if isinstance(record.msg, str):
+            record.msg = _TOKEN_RE.sub("token=***", record.msg)
+        return True
 
 
 def _serve(port: int) -> None:
@@ -26,6 +40,8 @@ def _serve(port: int) -> None:
 
     app.router.on_startup.append(_startup)
 
+    for name in ("uvicorn.access", "uvicorn.error"):
+        logging.getLogger(name).addFilter(RedactToken())
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")
 
 

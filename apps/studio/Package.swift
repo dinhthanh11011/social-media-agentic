@@ -9,7 +9,7 @@ let package = Package(
         .executable(name: "Studio", targets: ["Studio"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.2.0"),
+        .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", exact: "1.99.6"),
     ],
     targets: [
         .target(name: "StudioCore", swiftSettings: [.swiftLanguageMode(.v5)]),

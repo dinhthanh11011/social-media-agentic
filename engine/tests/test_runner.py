@@ -229,3 +229,28 @@ async def test_events_emitted_for_transitions(env):
     await wait_status(conn, rid, {"succeeded"})
     types_seen = [r["type"] for r in conn.execute("select type from event_log")]
     assert "run.updated" in types_seen and "step.updated" in types_seen
+
+
+async def test_gated_step_finished_at_set_before_approval(env):
+    conn, _, _, repo, runner = env
+    repo.save(GATED, types())
+    rid = await runner.start("gated", None)
+    await wait_status(conn, rid, {"waiting_approval"})
+    a = step_rows(conn, rid)["a"]
+    assert a["finished_at"] is not None
+    await runner.approve(rid, "a")
+    await wait_status(conn, rid, {"succeeded"})
+    assert step_rows(conn, rid)["a"]["finished_at"] == a["finished_at"]
+
+
+async def test_approve_only_when_waiting_approval(env):
+    from sma.workflow.runner import InvalidTransition
+    conn, _, _, repo, runner = env
+    repo.save(wf("slowgate", "  - {id: a, type: demo.sleep, gate: true, params: {seconds: 0.3, ticks: 3}}\n"), types())
+    rid = await runner.start("slowgate", None)
+    await wait_status(conn, rid, {"running"})
+    with pytest.raises(InvalidTransition):
+        await runner.approve(rid, "a")
+    with pytest.raises(InvalidTransition):
+        await runner.reject(rid, "a", "no")
+    assert await wait_status(conn, rid, {"waiting_approval"}) == "waiting_approval"

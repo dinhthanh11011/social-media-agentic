@@ -19,6 +19,10 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
+class InvalidTransition(Exception):
+    pass
+
+
 class Slot:
     """A pool of numbered slots (index used e.g. for per-slot render target dirs)."""
 
@@ -63,11 +67,18 @@ class Runner:
             self._kick(run_id)
         return run_id
 
+    def _require(self, run_id: int, step_id: str, status: str) -> None:
+        r = self.conn.execute("select status from step_run where run_id=? and step_id=?", (run_id, step_id)).fetchone()
+        if r is None or r["status"] != status:
+            raise InvalidTransition(f"step {step_id} is {r['status'] if r else 'missing'}, not {status}")
+
     async def approve(self, run_id: int, step_id: str) -> None:
-        self._set_step(run_id, step_id, status="succeeded", finished_at=now_iso())
+        self._require(run_id, step_id, "waiting_approval")
+        self._set_step(run_id, step_id, status="succeeded")
         self._kick(run_id)
 
     async def reject(self, run_id: int, step_id: str, reason: str) -> None:
+        self._require(run_id, step_id, "waiting_approval")
         self._set_step(run_id, step_id, status="cancelled", error=f"rejected: {reason}", finished_at=now_iso())
         await self.cancel(run_id, error=f"rejected at {step_id}: {reason}")
 
@@ -217,7 +228,7 @@ class Runner:
                     out = await fn(ctx)
                     self._set_step(run_id, s.id, status="waiting_approval" if s.gate else "succeeded",
                                    progress=100, output_json=json.dumps(out or {}),
-                                   finished_at=None if s.gate else now_iso())
+                                   finished_at=now_iso())
                     break
                 except RetryLater as e:
                     self._set_step(run_id, s.id, status="waiting_limit", retry_at=e.retry_at.isoformat(),
