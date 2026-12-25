@@ -1,0 +1,231 @@
+import asyncio
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from sma.config.store import ConfigStore
+from sma.events import EventBus
+from sma.workflow import steps
+from sma.workflow.defs import WorkflowRepo
+from sma.workflow.errors import RetryLater
+from sma.workflow.runner import Runner
+
+FAST = 0.0
+TIMES: dict[str, list] = {}
+
+
+@steps.step_type("test.limit")
+async def _limit(ctx):
+    flag = ctx.workdir / "limited"
+    if not flag.exists():
+        flag.write_text("1")
+        raise RetryLater(datetime.now(timezone.utc) + timedelta(minutes=5), "usage limit")
+    return {"ok": True}
+
+
+@steps.step_type("test.stamp")
+async def _stamp(ctx):
+    start = asyncio.get_running_loop().time()
+    await asyncio.sleep(0.05)
+    TIMES.setdefault(ctx.params["key"], []).append((start, asyncio.get_running_loop().time(), ctx.slot_index))
+    return {"slot": ctx.slot_index}
+
+
+def types():
+    return set(steps.registry())
+
+
+def wf(name, body):
+    return f"name: {name}\nsteps:\n{body}"
+
+
+@pytest.fixture
+def env(conn):
+    bus = EventBus(conn)
+    store = ConfigStore(conn)
+    repo = WorkflowRepo(conn)
+    runner = Runner(conn, bus, store, repo, backoff_base=0)
+    return conn, bus, store, repo, runner
+
+
+async def wait_status(conn, run_id, statuses, timeout=5.0):
+    deadline = asyncio.get_running_loop().time() + timeout
+    while True:
+        s = conn.execute("select status from run where id=?", (run_id,)).fetchone()["status"]
+        if s in statuses:
+            return s
+        if asyncio.get_running_loop().time() > deadline:
+            raise AssertionError(f"run {run_id} stuck in {s}")
+        await asyncio.sleep(0.01)
+
+
+def step_rows(conn, run_id):
+    return {r["step_id"]: r for r in conn.execute("select * from step_run where run_id=?", (run_id,))}
+
+
+LINEAR = wf("lin", """  - {id: a, type: demo.sleep, params: {seconds: 0, ticks: 1}}
+  - {id: b, type: demo.sleep, needs: [a], params: {seconds: 0, ticks: 1}}
+  - {id: c, type: demo.sleep, needs: [b], params: {seconds: 0, ticks: 1}}
+""")
+
+
+async def test_run_succeeds_in_topo_order(env):
+    conn, _, _, repo, runner = env
+    repo.save(LINEAR, types())
+    rid = await runner.start("lin", None)
+    assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
+    s = step_rows(conn, rid)
+    assert s["a"]["finished_at"] <= s["b"]["started_at"] <= s["c"]["started_at"]
+    assert conn.execute("select progress from run where id=?", (rid,)).fetchone()["progress"] == 100
+
+
+async def test_parallel_branches_both_run(env):
+    conn, _, _, repo, runner = env
+    repo.save(wf("par", """  - {id: a, type: demo.sleep, params: {seconds: 0, ticks: 1}}
+  - {id: b, type: demo.sleep, needs: [a], params: {seconds: 0.1, ticks: 1}}
+  - {id: c, type: demo.sleep, needs: [a], params: {seconds: 0.1, ticks: 1}}
+  - {id: d, type: demo.sleep, needs: [b, c], params: {seconds: 0, ticks: 1}}
+"""), types())
+    rid = await runner.start("par", None)
+    assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
+    s = step_rows(conn, rid)
+    assert s["b"]["started_at"] < s["c"]["finished_at"] and s["c"]["started_at"] < s["b"]["finished_at"]
+
+
+GATED = wf("gated", """  - {id: a, type: demo.sleep, gate: true, params: {seconds: 0, ticks: 1}}
+  - {id: b, type: demo.sleep, needs: [a], params: {seconds: 0, ticks: 1}}
+""")
+
+
+async def test_gate_waits_then_approve_continues(env):
+    conn, _, _, repo, runner = env
+    repo.save(GATED, types())
+    rid = await runner.start("gated", None)
+    assert await wait_status(conn, rid, {"waiting_approval"}) == "waiting_approval"
+    assert step_rows(conn, rid)["b"]["status"] == "pending"
+    await runner.approve(rid, "a")
+    assert await wait_status(conn, rid, {"succeeded"}) == "succeeded"
+
+
+async def test_reject_cancels_run(env):
+    conn, _, _, repo, runner = env
+    repo.save(GATED, types())
+    rid = await runner.start("gated", None)
+    await wait_status(conn, rid, {"waiting_approval"})
+    await runner.reject(rid, "a", "bad script")
+    assert await wait_status(conn, rid, {"cancelled"}) == "cancelled"
+    assert step_rows(conn, rid)["b"]["status"] == "cancelled"
+
+
+async def test_retry_then_fail(env):
+    conn, _, _, repo, runner = env
+    repo.save(wf("f", "  - {id: a, type: demo.fail, retries: 1, params: {times: 3}}\n"), types())
+    rid = await runner.start("f", None)
+    assert await wait_status(conn, rid, {"failed", "succeeded"}) == "failed"
+    a = step_rows(conn, rid)["a"]
+    assert a["status"] == "failed" and a["attempts"] == 2 and "planned failure" in a["error"]
+
+
+async def test_retry_then_succeed(env):
+    conn, _, _, repo, runner = env
+    repo.save(wf("f", "  - {id: a, type: demo.fail, retries: 1, params: {times: 1}}\n"), types())
+    rid = await runner.start("f", None)
+    assert await wait_status(conn, rid, {"failed", "succeeded"}) == "succeeded"
+
+
+async def test_disabled_step_skipped(env):
+    conn, _, _, repo, runner = env
+    repo.save(LINEAR.replace("{id: b, type", "{id: b, enabled: false, type"), types())
+    rid = await runner.start("lin", None)
+    assert await wait_status(conn, rid, {"succeeded", "failed"}) == "succeeded"
+    assert step_rows(conn, rid)["b"]["status"] == "skipped"
+
+
+async def test_rerun_from_keeps_upstream(env):
+    conn, _, _, repo, runner = env
+    repo.save(LINEAR, types())
+    rid = await runner.start("lin", None)
+    await wait_status(conn, rid, {"succeeded"})
+    before = step_rows(conn, rid)
+    await asyncio.sleep(0.01)
+    await runner.rerun_from(rid, "b")
+    assert await wait_status(conn, rid, {"succeeded"}) == "succeeded"
+    after = step_rows(conn, rid)
+    assert after["a"]["finished_at"] == before["a"]["finished_at"]
+    assert after["c"]["finished_at"] > before["c"]["finished_at"]
+
+
+async def test_resume_after_crash(env):
+    conn, bus, store, repo, runner = env
+    repo.save(LINEAR, types())
+    rid = await runner.start("lin", None)
+    await wait_status(conn, rid, {"succeeded"})
+    conn.execute("update step_run set status='running', progress=40 where run_id=? and step_id='c'", (rid,))
+    conn.execute("update run set status='running' where id=?", (rid,))
+    fresh = Runner(conn, bus, store, repo, backoff_base=0)
+    await fresh.resume_incomplete()
+    assert await wait_status(conn, rid, {"succeeded"}) == "succeeded"
+    assert step_rows(conn, rid)["c"]["progress"] == 100
+
+
+async def test_run_pins_workflow_version(env):
+    conn, _, _, repo, runner = env
+    repo.save(GATED, types())
+    rid = await runner.start("gated", None)
+    await wait_status(conn, rid, {"waiting_approval"})
+    repo.save(GATED + "  - {id: z, type: demo.sleep, params: {seconds: 0, ticks: 1}}\n", types())
+    await runner.approve(rid, "a")
+    await wait_status(conn, rid, {"succeeded"})
+    assert set(step_rows(conn, rid)) == {"a", "b"}
+
+
+async def test_usage_limit_waits(env):
+    conn, _, _, repo, runner = env
+    repo.save(wf("lim", "  - {id: a, type: test.limit}\n"), types())
+    rid = await runner.start("lim", None)
+    assert await wait_status(conn, rid, {"waiting_limit"}) == "waiting_limit"
+    assert step_rows(conn, rid)["a"]["retry_at"]
+    await runner.tick_retries(datetime.now(timezone.utc))
+    assert conn.execute("select status from run where id=?", (rid,)).fetchone()["status"] == "waiting_limit"
+    await runner.tick_retries(datetime.now(timezone.utc) + timedelta(minutes=6))
+    assert await wait_status(conn, rid, {"succeeded"}) == "succeeded"
+
+
+async def test_budget_blocks_start(env):
+    conn, _, store, repo, runner = env
+    repo.save(LINEAR, types())
+    store.set("global", None, "budget.monthly_cap_usd", 1.0)
+    conn.execute("insert into cost_entry(provider, usd) values ('claude', 1.5)")
+    rid = await runner.start("lin", None)
+    assert conn.execute("select status from run where id=?", (rid,)).fetchone()["status"] == "blocked_budget"
+
+
+async def test_slot_limits_concurrency(env):
+    conn, _, _, repo, runner = env
+    TIMES.clear()
+    repo.save(wf("sl", "  - {id: a, type: test.stamp, slot: renders, params: {key: r}}\n"), types())
+    r1 = await runner.start("sl", None)
+    r2 = await runner.start("sl", None)
+    await wait_status(conn, r1, {"succeeded"})
+    await wait_status(conn, r2, {"succeeded"})
+    (s1, e1, i1), (s2, e2, i2) = sorted(TIMES["r"])
+    assert e1 <= s2 and i1 == i2 == 0
+
+
+async def test_cancel_running(env):
+    conn, _, _, repo, runner = env
+    repo.save(wf("long", "  - {id: a, type: demo.sleep, params: {seconds: 5, ticks: 50}}\n"), types())
+    rid = await runner.start("long", None)
+    await wait_status(conn, rid, {"running"})
+    await runner.cancel(rid)
+    assert await wait_status(conn, rid, {"cancelled"}) == "cancelled"
+    assert step_rows(conn, rid)["a"]["status"] == "cancelled"
+
+
+async def test_events_emitted_for_transitions(env):
+    conn, _, _, repo, runner = env
+    repo.save(LINEAR, types())
+    rid = await runner.start("lin", None)
+    await wait_status(conn, rid, {"succeeded"})
+    types_seen = [r["type"] for r in conn.execute("select type from event_log")]
+    assert "run.updated" in types_seen and "step.updated" in types_seen
