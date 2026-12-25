@@ -1,4 +1,0 @@
-# Every make-video fframes project shares one target dir: the ~4 min first build (Skia, ffmpeg, deps) happens once,
-# a new project then only compiles its own crate (~15 s). Two projects built at once overwrite each other's binary.
-[build]
-target-dir = "/Users/hao.nguyen/.cache/make-video/fframes-target"

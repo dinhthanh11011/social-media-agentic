@@ -14,7 +14,7 @@ D="$1"; CH="$2"; N="$3"
 mkdir -p "$(dirname "$D")"
 cp -R "$T" "$D"; rm -rf "$D/starters" "$D/frames" "$D/strip.png"
 mkdir -p "$D/out/vo" "$D/out/music" "$D/sfx"
-cp ~/.claude/skills/science-explainer-short/template/sfx/*.wav "$D/sfx/"
+cp "$SK/../scene-kit/sfx/"*.wav "$D/sfx/"
 python3 - "$D" "$CH" "$N" "$T/starters" <<'PY'
 import sys, re, shutil, os
 d, ch, n, st = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]

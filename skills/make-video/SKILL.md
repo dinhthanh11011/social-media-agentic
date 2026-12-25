@@ -5,6 +5,9 @@ description: Make a narrated tutorial / setup-guide VIDEO of a software flow (de
 
 # make-video
 
+> In this repo the skill lives in `skills/make-video/`. The automated pipeline uses its sibling `skills/scene-kit/`
+> (data-driven kit, sound effects); set `CARGO_TARGET_DIR` yourself when building a template by hand.
+
 A tutorial video built like a web page: `guide.html` rebuilds the screens, `render(t)` places everything where it is
 at second `t`, and `scripts/render.mjs` screenshots every frame (Edge headless, 30 fps, 1920×1200) into ffmpeg.
 Crisp text, deterministic, re-renderable after any edit in ~1 s of render per 1 s of video.
