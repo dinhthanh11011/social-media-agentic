@@ -13,10 +13,15 @@ final class AppModel {
     var platforms: [Platform] = []
     var terminals: [TerminalInfo] = []
     var lastError: String?
-    var page: Page = .workflows
+    var page: Page = .dashboard
     var selectedRun: Int?
     var selectedWorkflow: String?
-    var runsTab: WorkflowsView.Tab = .runs
+    var selectedChannel: Int?
+    var settingsScope = SettingsScope()
+    /// Non-nil while the "New run" sheet is open; holds the preselected workflow and channel.
+    var newRun: NewRunRequest?
+    /// Unsaved workflow edits, kept while the user looks at other pages.
+    var workflowDrafts: [String: WorkflowDraft] = [:]
     var selectedTerminal: String?
     private var started = false
 
@@ -37,7 +42,7 @@ final class AppModel {
     private func connectLoop() async {
         while client == nil {
             if let tok = TokenStore.engineToken() {
-                client = EngineClient(token: tok)
+                client = EngineClient(baseURL: TokenStore.engineURL, token: tok)
             } else {
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
@@ -75,10 +80,11 @@ final class AppModel {
     }
 
     func open(_ link: DeepLink) {
-        page = .workflows
         switch link {
-        case .run(let id): runsTab = .runs; selectedRun = id; Task { await loadRun(id) }
-        case .workflow(let name): runsTab = .templates; selectedWorkflow = name
+        case .run(let id): page = .runs; selectedRun = id; Task { await loadRun(id) }
+        case .workflow(let name): page = .workflows; selectedWorkflow = name
+        case .page(let name): if let p = Page(rawValue: name) { page = p }
+        case .channelSettings(let id): page = .settings; settingsScope = SettingsScope(level: "channel", id: id)
         case .terminal(let id): page = .terminals; selectedTerminal = id
         }
     }
@@ -104,10 +110,26 @@ final class AppModel {
         store.ingest(d)
     }
 
+    /// Loads the steps of a run once, so lists can draw its pipeline strip.
+    func loadStepsIfNeeded(_ id: Int) async {
+        if store.steps[id] == nil { await loadRun(id) }
+    }
+
+    func approve(run: Int, step: String) { act { try await $0.approve(run: run, step: step) } }
+    func rerun(run: Int, from step: String) { act { try await $0.rerun(run: run, from: step) } }
+
+    func startRun(workflow: String, channel: Int?) {
+        act { c in
+            let id = try await c.startRun(workflow: workflow, channelId: channel)
+            await self.loadRun(id)
+            await MainActor.run { self.page = .runs; self.selectedRun = id }
+        }
+    }
+
     /// Starts an interactive Claude terminal and shows it on the Terminals page.
     func newClaudeTerminal() {
         act { c in
-            let t = try await c.newClaudeTerminal()
+            let t = try await c.newClaudeTerminal(cols: TerminalPane.lastSize.cols, rows: TerminalPane.lastSize.rows)
             let list = (try? await c.terminals()) ?? []
             await MainActor.run {
                 self.terminals = list
@@ -118,11 +140,24 @@ final class AppModel {
 
     /// Runs an action and surfaces its error in the UI.
     func act(_ f: @escaping (EngineClient) async throws -> Void) {
-        guard let client else { lastError = "Engine offline"; return }
+        guard let client else { lastError = EngineError.offline.localizedDescription; return }
         Task {
             do { try await f(client) } catch { lastError = error.localizedDescription }
         }
     }
+}
+
+struct NewRunRequest: Identifiable {
+    let id = UUID()
+    var workflow: String?
+    var channel: Int?
+}
+
+struct WorkflowDraft {
+    var steps: [EditableStep]
+    var description: String
+    var yaml: String
+    var advanced: Bool
 }
 
 enum EngineControl {

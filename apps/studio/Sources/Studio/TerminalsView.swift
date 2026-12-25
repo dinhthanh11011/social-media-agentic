@@ -6,53 +6,56 @@ struct TerminalsView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        HStack(spacing: 0) {
-            List(model.terminals, selection: Bindable(model).selectedTerminal) { t in
-                HStack(spacing: 8) {
-                    Circle().fill(t.running ? Color.green : Color.secondary.opacity(0.5))
-                        .frame(width: 8, height: 8)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(t.title).lineLimit(1)
-                        Text(status(t)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if t.interactive { Image(systemName: "keyboard").foregroundStyle(.secondary) }
-                }
-                .tag(t.id)
-            }
-            .frame(width: 240)
-            .overlay {
-                if model.terminals.isEmpty {
-                    ContentUnavailableView("No terminals", systemImage: "terminal",
-                                           description: Text("Agent steps open one when they run."))
-                }
-            }
-
-            Divider()
-            Group {
-                if let tid = model.selectedTerminal, let client = model.client {
-                    TerminalPane(client: client, terminalId: tid)
-                        .id(tid)
-                } else {
-                    ContentUnavailableView("Select a terminal", systemImage: "terminal",
-                                           description: Text("Or start a new Claude terminal."))
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        HSplitView {
+            if !model.terminals.isEmpty { list }
+            pane
         }
         .toolbar {
-            ToolbarItem {
-                Button { model.newClaudeTerminal() } label: {
-                    Label("New Claude terminal", systemImage: "plus.rectangle.on.rectangle")
-                }
-                .help("Start an interactive Claude terminal in the repo")
+            ToolbarItem(placement: .primaryAction) {
+                Button { model.newClaudeTerminal() } label: { Label("New Claude terminal", systemImage: "plus") }
+                    .help("New Claude terminal in this project (⌘T)")
             }
         }
-        .task { model.terminals = (try? await model.client?.terminals()) ?? model.terminals }
+        .task {
+            model.terminals = (try? await model.client?.terminals()) ?? model.terminals
+            if model.selectedTerminal == nil { model.selectedTerminal = model.terminals.last?.id }
+        }
     }
 
+    private var list: some View {
+        List(model.terminals.reversed(), selection: Bindable(model).selectedTerminal) { t in
+            HStack(spacing: 10) {
+                Image(systemName: t.interactive ? "keyboard" : "sparkles").foregroundStyle(.secondary).frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.interactive ? "\(t.title) (\(t.id))" : t.title).lineLimit(1)
+                    Text(status(t)).font(.callout).foregroundStyle(failed(t) ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                }
+            }
+            .padding(.vertical, 3).tag(t.id)
+        }
+        .frame(minWidth: 190, idealWidth: 220, maxWidth: 240)
+    }
+
+    private var pane: some View {
+        Group {
+            if let tid = model.selectedTerminal, let client = model.client {
+                TerminalPane(client: client, terminalId: tid).id(tid)
+                    .padding(8).background(Color(nsColor: TerminalPane.background))
+            } else {
+                ContentUnavailableView {
+                    Label("No terminal open", systemImage: "terminal")
+                } description: {
+                    Text("Agent steps open a terminal while they work. You can also talk to Claude directly.")
+                } actions: { Button("New Claude terminal") { model.newClaudeTerminal() } }
+            }
+        }
+        .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func failed(_ t: TerminalInfo) -> Bool { !t.running && (t.exitCode ?? 0) != 0 }
+
     private func status(_ t: TerminalInfo) -> String {
-        if t.running { return t.interactive ? "Interactive · running" : "Running" }
-        return "Exited \(t.exitCode.map(String.init) ?? "–")"
+        if t.running { return t.interactive ? "Open, you can type" : "Working" }
+        return failed(t) ? "Ended with error \(t.exitCode ?? 0)" : "Ended"
     }
 }

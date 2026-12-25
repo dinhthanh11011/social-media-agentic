@@ -2,34 +2,22 @@ import StudioCore
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case dashboard, channels, workflows, terminals, review, calendar, analytics, trends, proposals, settings
+    case dashboard, runs, workflows, channels, terminals, review, calendar, analytics, trends, proposals, settings
     var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .dashboard: "Dashboard"
-        case .channels: "Channels"
-        case .workflows: "Workflows"
-        case .terminals: "Terminals"
-        case .review: "Review"
-        case .calendar: "Calendar"
-        case .analytics: "Analytics"
-        case .trends: "Trends"
-        case .proposals: "Proposals"
-        case .settings: "Settings"
-        }
-    }
+    var title: String { rawValue.capitalized }
     var icon: String {
         switch self {
-        case .dashboard: "gauge.with.dots.needle.33percent"
-        case .channels: "person.2.crop.square.stack"
+        case .dashboard: "house"
+        case .runs: "film.stack"
         case .workflows: "point.3.connected.trianglepath.dotted"
+        case .channels: "person.2.crop.square.stack"
         case .terminals: "terminal"
         case .review: "checkmark.rectangle.stack"
         case .calendar: "calendar"
         case .analytics: "chart.xyaxis.line"
         case .trends: "flame"
         case .proposals: "lightbulb"
-        case .settings: "slider.horizontal.3"
+        case .settings: "gearshape"
         }
     }
     /// Phase in which the page gets real content (nil = built).
@@ -41,6 +29,20 @@ enum Page: String, CaseIterable, Identifiable {
         default: nil
         }
     }
+    /// What the page will do, shown until it is built.
+    var promise: String {
+        switch self {
+        case .review: "Watch finished videos and approve them before they are posted."
+        case .calendar: "See when each video goes out, and move posts around."
+        case .analytics: "Views, followers and watch time for each channel and video."
+        case .trends: "Topics that are rising now in each channel's niche."
+        case .proposals: "Improvements the app suggests, for you to accept or decline."
+        default: ""
+        }
+    }
+
+    static let main: [Page] = [.dashboard, .runs, .workflows, .channels, .terminals]
+    static let later: [Page] = allCases.filter { $0.comingIn != nil }
 }
 
 struct RootView: View {
@@ -48,71 +50,74 @@ struct RootView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(Page.allCases, selection: Bindable(model).page) { p in
-                Label(p.title, systemImage: p.icon)
-                    .badge(p == .workflows ? model.waitingApprovals : 0)
-                    .tag(p)
-            }
-            .navigationSplitViewColumnWidth(min: 180, ideal: 200)
-            .safeAreaInset(edge: .bottom) { footer }
-        } detail: {
-            Group {
-                switch model.page {
-                case .dashboard: DashboardView()
-                case .channels: ChannelsView()
-                case .workflows: WorkflowsView()
-                case .terminals: TerminalsView()
-                case .settings: SettingsView()
-                default: Placeholder(page: model.page)
+            List(selection: Bindable(model).page) {
+                Section { ForEach(Page.main) { row($0) } }
+                Section { row(.settings) }
+                Section("Coming later") {
+                    ForEach(Page.later) { row($0).foregroundStyle(.secondary).listItemTint(.monochrome) }
                 }
+            }
+            .navigationSplitViewColumnWidth(min: 180, ideal: 200, max: 260)
+        } detail: {
+            VStack(spacing: 0) {
+                if !model.online { OfflineBanner() }
+                Group {
+                    switch model.page {
+                    case .dashboard: DashboardView()
+                    case .runs: RunsView()
+                    case .workflows: WorkflowsView()
+                    case .channels: ChannelsView()
+                    case .terminals: TerminalsView()
+                    case .settings: SettingsView()
+                    default: Placeholder(page: model.page)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .navigationTitle(model.page.title)
         }
-        .alert("Error", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } })) {
+        .sheet(item: Bindable(model).newRun) { NewRunSheet(request: $0) }
+        .alert("That didn't work", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } })) {
             Button("OK") { model.lastError = nil }
         } message: { Text(model.lastError ?? "") }
     }
 
-    var footer: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                model.newClaudeTerminal()
-            } label: { Label("New Claude terminal", systemImage: "terminal") }
-                .buttonStyle(.borderless)
-            HStack(spacing: 6) {
-                Circle().fill(model.online ? Color.green : Color.red).frame(width: 8, height: 8)
-                Text(model.online ? "Engine online" : "Engine offline").font(.caption).foregroundStyle(.secondary)
+    private func row(_ p: Page) -> some View {
+        Label(p.title, systemImage: p.icon).badge(p == .runs ? model.waitingApprovals : 0).tag(p)
+    }
+}
+
+struct OfflineBanner: View {
+    @State private var starting = false
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "bolt.slash.fill").foregroundStyle(.orange)
+            Text("The engine is not running. What you see may be out of date.")
+            Spacer()
+            if starting { ProgressView().controlSize(.small) }
+            Button("Start engine") {
+                starting = true
+                Task.detached {
+                    EngineControl.start()
+                    try? await Task.sleep(for: .seconds(8))
+                    await MainActor.run { starting = false }
+                }
             }
+            .disabled(starting)
         }
-        .padding(12)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.orange.opacity(0.12))
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 
 struct Placeholder: View {
     let page: Page
     var body: some View {
-        ContentUnavailableView(page.title, systemImage: page.icon,
-                               description: Text("Coming in phase \(page.comingIn ?? 0)."))
-    }
-}
-
-struct DashboardView: View {
-    @Environment(AppModel.self) private var model
-    var body: some View {
-        let runs = model.store.sortedRuns
-        Form {
-            Section("Engine") {
-                LabeledContent("Status", value: model.online ? "Online" : "Offline")
-                LabeledContent("Runs in progress", value: "\(model.activeRuns)")
-                LabeledContent("Waiting approval", value: "\(model.waitingApprovals)")
-                LabeledContent("Failed (last 200)", value: "\(runs.filter { $0.status == .failed }.count)")
-                LabeledContent("Channels", value: "\(model.channels.count)")
-            }
-            Section("Coming later") {
-                Text("Views, followers and growth per channel arrive with analytics in phase 4.")
-                    .foregroundStyle(.secondary)
-            }
+        ContentUnavailableView {
+            Label(page.title, systemImage: page.icon)
+        } description: {
+            Text(page.promise + "\nPlanned for phase \(page.comingIn ?? 0).")
         }
-        .formStyle(.grouped)
     }
 }

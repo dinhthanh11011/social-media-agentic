@@ -2,36 +2,43 @@ import QuickLook
 import StudioCore
 import SwiftUI
 
+/// One run: summary and pipeline on top, steps in the middle, the selected step's log and files below.
 struct RunDetailView: View {
     let runId: Int
     @Environment(AppModel.self) private var model
-    @State private var expanded: Set<String> = []
+    @State private var picked: String?
     @State private var preview: URL?
-    @State private var rejecting: String?
+    @State private var rejecting: StepRun?
+    @State private var confirmCancel = false
     @State private var rejectReason = ""
     @State private var perVideoCap: Double?
 
-    var run: Run? { model.store.runs[runId] }
-    var steps: [StepRun] { model.store.steps[runId] ?? [] }
+    private var run: Run? { model.store.runs[runId] }
+    private var steps: [StepRun] { model.store.steps[runId] ?? [] }
+    /// Follows the most relevant step until the user picks one.
+    private var current: StepRun? { steps.first { $0.stepId == picked } ?? StepFocus.pick(steps) }
 
     var body: some View {
         VStack(spacing: 0) {
-            if let run { header(run) }
-            Divider()
-            List {
-                ForEach(steps) { s in
-                    StepRow(step: s, runId: runId, expanded: Binding(
-                        get: { expanded.contains(s.stepId) },
-                        set: { if $0 { expanded.insert(s.stepId) } else { expanded.remove(s.stepId) } }),
-                        preview: $preview,
-                        onApprove: { model.act { try await $0.approve(run: runId, step: s.stepId) } },
-                        onReject: { rejecting = s.stepId },
-                        onTerminal: { tid in model.open(.terminal(tid)) })
-                }
+            if let run {
+                header(run)
+                if let gate = steps.first(where: { $0.status == .waitingApproval }) { approval(gate) }
+                if let e = run.error, run.status != .cancelled { problem(e) }
+                Divider()
             }
-            .listStyle(.inset)
-            Divider()
-            if let run { footer(run) }
+            VSplitView {
+                List(selection: Binding(get: { current?.stepId }, set: { picked = $0 })) {
+                    ForEach(steps) { s in
+                        StepRow(step: s).tag(s.stepId).contextMenu { stepMenu(s) }
+                    }
+                }
+                .frame(minHeight: 140, idealHeight: 280)
+                Group {
+                    if let current { StepDetail(step: current, runId: runId, preview: $preview).id(current.id) }
+                    else { ProgressView().controlSize(.small) }
+                }
+                .frame(maxWidth: .infinity, minHeight: 180, idealHeight: 280, maxHeight: .infinity)
+            }
         }
         .task(id: runId) {
             await model.loadRun(runId)
@@ -39,137 +46,254 @@ struct RunDetailView: View {
                                                           scopeId: run?.channelId))?
                 .effective["budget"]?["per_video_cap_usd"]?.doubleValue
         }
+        .onChange(of: run?.status) { Task { await model.loadRun(runId) } }  // refreshes the cost
+        .toolbar {
+            ToolbarItem { Spacer() }
+            ToolbarItemGroup {
+                Menu {
+                    ForEach(steps) { s in Button(Naming.humanize(s.stepId)) { rerun(s) } }
+                } label: { Label("Run again from", systemImage: "arrow.counterclockwise") }
+                    .help("Run again from a step").disabled(steps.isEmpty)
+                Button { confirmCancel = true } label: { Label("Stop run", systemImage: "stop.fill") }
+                    .help("Stop this run").disabled(!canStop)
+            }
+        }
+        .confirmationDialog("Stop this run?", isPresented: $confirmCancel) {
+            Button("Stop run", role: .destructive) { model.act { try await $0.cancel(run: runId) } }
+            Button("Keep running", role: .cancel) {}
+        } message: { Text("Finished steps are kept. You can run it again from any step.") }
         .quickLookPreview($preview)
-        .alert("Reject step \(rejecting ?? "")?", isPresented: Binding(get: { rejecting != nil }, set: { if !$0 { rejecting = nil } })) {
-            TextField("Reason", text: $rejectReason)
+        .alert("Reject \(Naming.humanize(rejecting?.stepId ?? ""))?",
+               isPresented: Binding(get: { rejecting != nil }, set: { if !$0 { rejecting = nil } }), presenting: rejecting) { s in
+            TextField("Reason (optional)", text: $rejectReason)
             Button("Reject", role: .destructive) {
-                let sid = rejecting ?? ""
                 let reason = rejectReason
-                model.act { try await $0.reject(run: runId, step: sid, reason: reason) }
+                model.act { try await $0.reject(run: runId, step: s.stepId, reason: reason) }
                 rejectReason = ""
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("The run will be cancelled.") }
+        } message: { _ in Text("The run stops here.") }
     }
 
-    func header(_ run: Run) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Run #\(run.id) · \(run.workflowName ?? "") v\(run.workflowVersion ?? 0)").font(.title3.bold())
-                Text(model.channelName(run.channelId)).foregroundStyle(.secondary)
-            }
-            StatusPill(status: run.status)
-            Spacer()
-            Menu {
-                ForEach(steps) { s in
-                    Button(s.stepId) { model.act { try await $0.rerun(run: runId, from: s.stepId) } }
+    private var canStop: Bool {
+        guard let run else { return false }
+        return run.status.isLive || run.status == .waitingApproval
+    }
+
+    private func rerun(_ s: StepRun) { picked = nil; model.rerun(run: runId, from: s.stepId) }
+
+    @ViewBuilder private func stepMenu(_ s: StepRun) -> some View {
+        Button("Run again from here", systemImage: "arrow.counterclockwise") { rerun(s) }
+        if let t = model.store.stepTerminals["\(runId)/\(s.stepId)"] {
+            Button("Open terminal", systemImage: "terminal") { model.open(.terminal(t)) }
+        }
+    }
+
+    private func header(_ run: Run) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(Naming.humanize(run.workflowName ?? "Run")) #\(run.id)").font(.title2.weight(.semibold))
+                    Text(subtitle(run)).foregroundStyle(.secondary)
                 }
-            } label: { Label("Rerun from…", systemImage: "arrow.counterclockwise") }
-                .fixedSize()
-            Button(role: .destructive) { model.act { try await $0.cancel(run: runId) } } label: {
-                Label("Cancel", systemImage: "stop.fill")
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    StatusBadge(status: run.status).font(.headline)
+                    HStack(spacing: 12) {
+                        Elapsed(start: run.startedAt, end: run.finishedAt).help("Total time")
+                        Text(Fmt.usd(run.costUsd) + (perVideoCap.map { " of \(Fmt.usd($0))" } ?? ""))
+                            .monospacedDigit().help("Cost, and the limit per video")
+                    }
+                    .foregroundStyle(.secondary)
+                }
             }
-            .disabled(![.queued, .running, .waitingApproval, .waitingLimit].contains(run.status))
+            PipelineStrip(steps: steps, height: 14, selected: current?.stepId) { picked = $0 }
         }
-        .padding(12)
+        .padding(16)
     }
 
-    func footer(_ run: Run) -> some View {
-        HStack {
-            ProgressView(value: run.progress, total: 100).frame(width: 200)
-            Text("\(Int(run.progress))%").monospacedDigit()
-            if let e = run.error { Text(e).foregroundStyle(.red).lineLimit(1).help(e) }
+    private func subtitle(_ run: Run) -> String {
+        let who = run.channelId == nil ? "No channel" : model.channelName(run.channelId)
+        return "\(who), started \(Fmt.time(run.startedAt ?? run.createdAt)), workflow version \(run.workflowVersion ?? 0)"
+    }
+
+    private func approval(_ s: StepRun) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "hand.raised.fill").foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(Naming.humanize(s.stepId)) is ready for your approval").fontWeight(.medium)
+                Text("Check its files and output below. The next steps wait for you.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             Spacer()
-            Text("Total \(Fmt.duration(run.startedAt, run.finishedAt))")
-            Text("·")
-            Text(Fmt.usd(run.costUsd) + (perVideoCap.map { " / \(Fmt.usd($0)) cap" } ?? ""))
+            Button("Reject…") { rejecting = s }
+            Button("Approve") { picked = nil; model.approve(run: runId, step: s.stepId) }
+                .buttonStyle(.borderedProminent).keyboardShortcut(.return, modifiers: .command)
+                .help("Approve and continue (⌘↩)")
         }
-        .font(.callout).foregroundStyle(.secondary).padding(10)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.orange.opacity(0.12))
+    }
+
+    private func problem(_ text: String) -> some View {
+        Label { Text(text).textSelection(.enabled).lineLimit(3) } icon: {
+            Image(systemName: "xmark.octagon.fill").foregroundStyle(.red)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.red.opacity(0.1))
     }
 }
 
 struct StepRow: View {
     let step: StepRun
-    let runId: Int
-    @Binding var expanded: Bool
-    @Binding var preview: URL?
-    let onApprove: () -> Void
-    let onReject: () -> Void
-    let onTerminal: (String) -> Void
-    @Environment(AppModel.self) private var model
-    @State private var history: [String] = []
-
-    var artifacts: [Artifact] { (model.store.artifacts[runId] ?? []).filter { $0.stepRunId == step.id } }
-    var terminalId: String? { model.store.stepTerminals["\(runId)/\(step.stepId)"] }
-    var liveLogs: [String] { model.store.logs[step.id] ?? [] }
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        DisclosureGroup(isExpanded: $expanded) {
-            VStack(alignment: .leading, spacing: 8) {
-                if let e = step.error { Text(e).foregroundStyle(.red).textSelection(.enabled) }
-                if step.status == .waitingLimit, let r = step.retryAt {
-                    Label("Retrying at \(Fmt.time(r))", systemImage: "hourglass").foregroundStyle(.yellow)
-                }
-                if !artifacts.isEmpty {
-                    ScrollView(.horizontal) {
-                        HStack {
-                            ForEach(artifacts) { a in
-                                Button { preview = URL(fileURLWithPath: a.path) } label: {
-                                    Label(a.label.isEmpty ? URL(fileURLWithPath: a.path).lastPathComponent : a.label,
-                                          systemImage: icon(a.kind))
-                                }
-                                .buttonStyle(.bordered).controlSize(.small)
-                            }
-                        }
-                    }
-                }
-                let lines = history + liveLogs.filter { !history.contains($0) }
-                ScrollView {
-                    Text(lines.suffix(300).joined(separator: "\n"))
-                        .font(.system(.caption, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
-                }
-                .frame(minHeight: 40, maxHeight: 220)
-                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+        HStack(spacing: 10) {
+            Image(systemName: step.status.icon).foregroundStyle(step.status.color).imageScale(.large)
+                .symbolEffect(.pulse, isActive: step.status == .running && !reduceMotion)
+                .frame(width: 20).accessibilityLabel(step.status.label)
+            Text(Naming.humanize(step.stepId)).foregroundStyle(step.status == .pending ? .secondary : .primary)
+                .lineLimit(1).layoutPriority(1)
+            if step.gate == true, step.status != .waitingApproval {
+                Image(systemName: "hand.raised").foregroundStyle(.secondary).help("Asks for your approval when done")
+                    .accessibilityLabel("Asks for approval")
             }
-            .padding(.vertical, 4)
-            .task(id: expanded) {
-                guard expanded else { return }
-                history = (try? await model.client?.logs(run: runId, step: step.stepId))?.map(\.line) ?? []
+            Text(note).foregroundStyle(.secondary).lineLimit(1)
+            Spacer(minLength: 8)
+            if step.status == .running {
+                ProgressView(value: step.progress, total: 100).frame(width: 90)
+                Text("\(Int(step.progress))%").monospacedDigit().foregroundStyle(.secondary)
             }
-        } label: {
+            Elapsed(start: step.startedAt, end: step.finishedAt).foregroundStyle(.secondary)
+                .frame(minWidth: 52, alignment: .trailing)
+        }
+        .padding(.vertical, 3)
+    }
+
+    private var note: String {
+        switch step.status {
+        case .failed: step.error ?? "Failed"
+        case .waitingApproval, .skipped, .cancelled: step.status.label
+        case .waitingLimit: step.retryAt.map { "Continues at \(Fmt.time($0))" } ?? step.status.label
+        case .running: step.attempts > 1 ? "Attempt \(step.attempts). \(step.message)" : step.message
+        case .succeeded: step.message
+        default: ""
+        }
+    }
+}
+
+struct StepDetail: View {
+    enum Tab: String, CaseIterable { case log = "Log", files = "Files", output = "Output" }
+    let step: StepRun
+    let runId: Int
+    @Binding var preview: URL?
+    @Environment(AppModel.self) private var model
+    @State private var tab: Tab = .log
+    @State private var history: [String] = []
+    /// Live lines already included in `history`.
+    @State private var seen = 0
+
+    private var files: [Artifact] { (model.store.artifacts[runId] ?? []).filter { $0.stepRunId == step.id } }
+    private var terminal: String? { model.store.stepTerminals["\(runId)/\(step.stepId)"] }
+    private var lines: [String] { history + (model.store.logs[step.id] ?? []).dropFirst(seen) }
+
+    var body: some View {
+        VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: step.status.icon).foregroundStyle(step.status.color)
-                    .symbolEffect(.pulse, isActive: step.status == .running)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(step.stepId).font(.body.monospaced())
-                        Text(step.type).font(.caption).foregroundStyle(.secondary)
-                        if step.attempts > 1 { Text("attempt \(step.attempts)").font(.caption).foregroundStyle(.orange) }
-                    }
-                    if !step.message.isEmpty { Text(step.message).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                }
+                Text(Naming.humanize(step.stepId)).font(.headline).lineLimit(1)
+                Text(step.type).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
-                if step.status == .running || (step.progress > 0 && step.progress < 100) {
-                    ProgressView(value: step.progress, total: 100).frame(width: 120)
-                    Text("\(Int(step.progress))%").font(.caption.monospacedDigit()).frame(width: 36, alignment: .trailing)
+                if let terminal {
+                    Button { model.open(.terminal(terminal)) } label: { Label("Terminal", systemImage: "terminal") }
+                        .help("Open this agent's terminal")
                 }
-                if let terminalId {
-                    Button { onTerminal(terminalId) } label: { Image(systemName: "terminal") }
-                        .buttonStyle(.borderless).help("Open agent terminal")
+                Picker("Show", selection: $tab) {
+                    ForEach(Tab.allCases, id: \.self) { t in
+                        Text(t == .files && !files.isEmpty ? "Files (\(files.count))" : t.rawValue).tag(t)
+                    }
                 }
-                if step.status == .waitingApproval {
-                    Button("Approve", action: onApprove).buttonStyle(.borderedProminent).controlSize(.small)
-                    Button("Reject", role: .destructive, action: onReject).controlSize(.small)
-                }
-                Text(Fmt.duration(step.startedAt, step.finishedAt)).font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary).frame(width: 56, alignment: .trailing)
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            .padding(.horizontal, 16).padding(.vertical, 8)
+            Divider()
+            if let e = step.error {
+                Text(e).foregroundStyle(.red).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 8)
+            }
+            switch tab {
+            case .log: log
+            case .files: fileList
+            case .output: output
+            }
+        }
+        .task(id: step.startedAt) {
+            guard let got = try? await model.client?.logs(run: runId, step: step.stepId) else { return }
+            history = got.map(\.line)
+            seen = model.store.logs[step.id]?.count ?? 0
+        }
+        .onAppear { if step.status == .waitingApproval && !files.isEmpty { tab = .files } }
+    }
+
+    private var log: some View {
+        let shown = lines.suffix(1000)
+        return ScrollView {
+            Text(shown.joined(separator: "\n"))
+                .font(.callout.monospaced()).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
+        }
+        .defaultScrollAnchor(.bottom, for: .sizeChanges)
+        .overlay {
+            if shown.isEmpty {
+                empty(step.status == .pending ? "This step has not started." : "This step wrote no log.")
+            }
+        }
+        .contextMenu {
+            Button("Copy log") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
             }
         }
     }
 
-    func icon(_ kind: String) -> String {
+    private var fileList: some View {
+        List(files) { a in
+            let url = URL(fileURLWithPath: a.path)
+            HStack {
+                Button { preview = url } label: {
+                    Label(a.label.isEmpty ? url.lastPathComponent : a.label, systemImage: icon(a.kind))
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Preview")
+                Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
+                    Label("Show in Finder", systemImage: "folder").labelStyle(.iconOnly)
+                }
+                .buttonStyle(.borderless).help("Show in Finder")
+            }
+        }
+        .overlay { if files.isEmpty { empty("This step has no files.") } }
+    }
+
+    private var output: some View {
+        let text = Self.pretty(step.outputJson)
+        return ScrollView {
+            Text(text).font(.callout.monospaced()).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10)
+        }
+        .overlay { if text.isEmpty { empty("This step has no output.") } }
+    }
+
+    private func empty(_ text: String) -> some View { Text(text).foregroundStyle(.secondary) }
+
+    static func pretty(_ json: String?) -> String {
+        guard let json, let obj = try? JSONSerialization.jsonObject(with: Data(json.utf8)),
+              let d = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        else { return json ?? "" }
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    private func icon(_ kind: String) -> String {
         switch kind {
         case "video": "film"
         case "audio": "waveform"

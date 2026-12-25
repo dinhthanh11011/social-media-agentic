@@ -84,11 +84,13 @@ class TerminalHub:
         self.terms: dict[str, Terminal] = {}
         TerminalHub.instance = self
 
-    async def open(self, argv: list[str], cwd: Path, env: dict, title: str, interactive: bool) -> Terminal:
+    async def open(self, argv: list[str], cwd: Path, env: dict, title: str, interactive: bool,
+                   size: tuple[int, int] = (160, 40)) -> Terminal:
+        """`size` is (columns, rows)."""
         t = Terminal(f"t{next(_ids)}", title, argv, interactive, self.bus)
         master, slave = pty.openpty()
         t.master = master
-        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", size[1], size[0], 0, 0))
         full_env = {**os.environ, "TERM": "xterm-256color", **env}
         t.proc = await asyncio.create_subprocess_exec(*argv, cwd=str(cwd), env=full_env, stdin=slave, stdout=slave,
                                                       stderr=slave, start_new_session=True)
@@ -131,7 +133,7 @@ class TerminalHub:
 
 def mount_terminal_routes(app, state, deps, token_ok) -> None:
     from fastapi import HTTPException, WebSocket, WebSocketDisconnect
-    from pydantic import BaseModel
+    from pydantic import BaseModel, Field
 
     from .. import paths
 
@@ -140,6 +142,9 @@ def mount_terminal_routes(app, state, deps, token_ok) -> None:
     class TermIn(BaseModel):
         kind: str = "claude"
         cwd: str | None = None
+        # The pane's size: a program that starts wider leaves broken lines when the pane replays its output.
+        cols: int = Field(160, ge=20, le=500)
+        rows: int = Field(40, ge=5, le=300)
 
     @app.get("/terminals", dependencies=deps)
     async def terminals():
@@ -154,7 +159,7 @@ def mount_terminal_routes(app, state, deps, token_ok) -> None:
         if not exe:
             raise HTTPException(422, "claude CLI not found on PATH")
         cwd = Path(b.cwd) if b.cwd else paths.repo_dir()
-        t = await hub.open([exe], cwd, {}, "Claude", interactive=True)
+        t = await hub.open([exe], cwd, {}, "Claude", interactive=True, size=(b.cols, b.rows))
         return t.info()
 
     @app.websocket("/terminals/{tid}")

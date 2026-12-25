@@ -12,10 +12,12 @@ struct StudioApp: App {
         Window("Studio", id: "main") {
             RootView()
                 .environment(model)
-                .frame(minWidth: 1100, minHeight: 700)
+                .frame(minWidth: 1000, minHeight: 640)
                 .task { model.start() }
                 .onOpenURL { url in if let l = DeepLink(url: url) { model.open(l) } }
         }
+        .defaultSize(width: 1280, height: 820)
+        .commands { StudioCommands(model: model) }
         MenuBarExtra {
             MenuBarContent().environment(model)
         } label: {
@@ -29,16 +31,46 @@ struct MenuBarContent: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Text(model.online ? "Engine online" : "Engine offline")
-        Text("\(model.activeRuns) running · \(model.waitingApprovals) waiting approval")
+        Text(model.online ? "Engine running" : "Engine not running")
+        if model.online { Text("\(model.activeRuns) in progress, \(model.waitingApprovals) need approval") }
         Divider()
-        Button("Open Studio") {
-            openWindow(id: "main")
-            NSApp.activate(ignoringOtherApps: true)
+        ForEach(waiting) { r in
+            Button("Review \(Naming.humanize(r.workflowName ?? "run")) #\(r.id)") { show(); model.open(.run(r.id)) }
         }
-        Button("Start Engine") { EngineControl.start() }
-        Button("Stop Engine") { EngineControl.stop() }
+        Button("Open Studio", action: show)
+        Divider()
+        if model.online { Button("Stop engine") { Task.detached { EngineControl.stop() } } }
+        else { Button("Start engine") { Task.detached { EngineControl.start() } } }
         Divider()
         Button("Quit Studio") { NSApp.terminate(nil) }
+    }
+
+    private var waiting: [Run] { Array(model.store.sortedRuns.filter { $0.status == .waitingApproval }.prefix(5)) }
+
+    private func show() {
+        openWindow(id: "main")
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
+struct StudioCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        SidebarCommands()
+        CommandGroup(replacing: .appSettings) {
+            Button("Settings…") { model.page = .settings }.keyboardShortcut(",")
+        }
+        CommandGroup(replacing: .newItem) {
+            Button("New run…") { model.newRun = NewRunRequest() }.keyboardShortcut("n")
+            Button("New Claude terminal") { model.newClaudeTerminal() }.keyboardShortcut("t")
+        }
+        CommandMenu("Go") {
+            ForEach(Array(Page.main.enumerated()), id: \.element) { i, p in
+                Button(p.title) { model.page = p }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+            }
+            Divider()
+            Button("Reload") { Task { await model.reloadAll() } }.keyboardShortcut("r")
+        }
     }
 }

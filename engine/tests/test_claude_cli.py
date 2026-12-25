@@ -96,3 +96,9 @@ async def test_demo_claude_step_reports_progress(fake_bin, conn, monkeypatch):
     assert out["text"] == "DONE"
     assert conn.execute("select sum(usd) s from cost_entry").fetchone()["s"] == 0.01
     assert "hello from fake" in [r["line"] for r in conn.execute("select line from step_log")]
+
+
+async def test_terminal_starts_with_requested_size(hub, tmp_path):
+    t = await hub.open(["/bin/stty", "size"], tmp_path, {}, "stty", interactive=True, size=(97, 31))
+    await t.wait()
+    assert b"31 97" in b"".join([c async for c in t.subscribe()])

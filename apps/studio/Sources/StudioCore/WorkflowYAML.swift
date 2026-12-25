@@ -37,8 +37,11 @@ public enum WorkflowYAML {
         return String(decoding: (try? e.encode(v)) ?? Data(), as: UTF8.self)
     }
 
-    public static func emit(name: String, description: String, steps: [EditableStep]) -> String {
-        var out = "name: \(json(.string(name)))\ndescription: \(json(.string(description)))\nsteps:\n"
+    public static func emit(name: String, description: String, steps: [EditableStep],
+                            trigger: JSONValue? = nil) -> String {
+        var out = "name: \(json(.string(name)))\ndescription: \(json(.string(description)))\n"
+        if let t = trigger?.objectValue, !t.isEmpty { out += "trigger: \(json(.object(t)))\n" }
+        out += "steps:\n"
         for s in steps { out += "  - \(json(s.json))\n" }
         return out
     }

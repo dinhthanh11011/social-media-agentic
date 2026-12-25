@@ -5,8 +5,10 @@ public enum EngineError: Error, LocalizedError, Equatable {
     case http(Int, String)
     public var errorDescription: String? {
         switch self {
-        case .offline: return "Engine offline"
-        case .http(let c, let b): return "HTTP \(c): \(b)"
+        case .offline: return "The engine is not running."
+        case .http(let c, let b):
+            let v = try? JSONDecoder().decode(JSONValue.self, from: Data(b.utf8))
+            return v?["message"]?.stringValue ?? v?["detail"]?.stringValue ?? "HTTP \(c): \(b)"
         }
     }
     /// `{key, message}` body of a 422 from PUT /config.
@@ -134,9 +136,10 @@ public final class EngineClient: @unchecked Sendable {
         let _: EmptyBody = try await request("PUT", "/secrets/\(name)", body: ["value": value])
     }
     public func terminals() async throws -> [TerminalInfo] { try await request("GET", "/terminals") }
-    public func newClaudeTerminal(cwd: String? = nil) async throws -> TerminalInfo {
+    public func newClaudeTerminal(cwd: String? = nil, cols: Int, rows: Int) async throws -> TerminalInfo {
         try await request("POST", "/terminals", body: ["kind": JSONValue.string("claude"),
-                                                       "cwd": cwd.map { .string($0) } ?? .null])
+                                                       "cwd": cwd.map { .string($0) } ?? .null,
+                                                       "cols": .number(Double(cols)), "rows": .number(Double(rows))])
     }
 
     public func wsURL(_ path: String, query: [String: String] = [:]) -> URL {

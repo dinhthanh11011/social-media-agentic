@@ -1,7 +1,7 @@
 import Foundation
 
 public struct ConfigField: Identifiable, Equatable, Sendable {
-    public enum Kind: Equatable, Sendable { case bool, int, double, string, enumeration([String]), stringList, json }
+    public enum Kind: Equatable, Sendable { case bool, int, double, string, enumeration([String]), stringList, numberList, map(numeric: Bool), json }
     public var id: String { key }
     public let key: String
     public let group: String
@@ -27,7 +27,11 @@ public enum ConfigForm {
             guard let ref = groups[g]?["$ref"]?.stringValue,
                   let def = defs[String(ref.split(separator: "/").last ?? "")],
                   let props = def["properties"]?.objectValue else { continue }
-            for f in schemaOrder(def["properties"]) {
+            let names = props.keys.sorted {
+                let (a, b) = (ConfigCatalog.position["\(g).\($0)"] ?? .max, ConfigCatalog.position["\(g).\($1)"] ?? .max)
+                return a == b ? $0 < $1 : a < b
+            }
+            for f in names {
                 guard let p = props[f] else { continue }
                 let key = "\(g).\(f)"
                 let src = sourceFor(key, source)
@@ -46,7 +50,15 @@ public enum ConfigForm {
         case "integer": return .int
         case "number": return .double
         case "string": return .string
-        case "array": return p["items"]?["type"]?.stringValue == "string" ? .stringList : .json
+        case "array":
+            switch p["items"]?["type"]?.stringValue {
+            case "string": return .stringList
+            case "number", "integer": return .numberList
+            default: return .json
+            }
+        case "object":
+            guard let t = p["additionalProperties"]?["type"]?.stringValue else { return .json }
+            return .map(numeric: t != "string")
         default: return .json
         }
     }
