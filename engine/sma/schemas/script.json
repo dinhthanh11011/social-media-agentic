@@ -1,0 +1,65 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "title",
+  "scenes"
+ ],
+ "properties": {
+  "title": {
+   "type": "string",
+   "maxLength": 90
+  },
+  "scenes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "beat",
+     "lines"
+    ],
+    "properties": {
+     "beat": {
+      "type": "string",
+      "enum": [
+       "hook",
+       "raise",
+       "step",
+       "turn",
+       "payoff",
+       "close"
+      ]
+     },
+     "lines": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "additionalProperties": false,
+       "required": [
+        "say"
+       ],
+       "properties": {
+        "say": {
+         "type": "string",
+         "description": "Exactly what the voice says",
+         "minLength": 1,
+         "maxLength": 90
+        },
+        "show": {
+         "type": "string",
+         "description": "The caption, only when it should look different from `say`",
+         "maxLength": 60
+        }
+       }
+      },
+      "minItems": 1,
+      "maxItems": 8
+     }
+    }
+   },
+   "minItems": 7,
+   "maxItems": 15
+  }
+ }
+}

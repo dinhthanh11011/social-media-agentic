@@ -71,7 +71,7 @@ class Video(_G):
 
 
 class Research(_G):
-    sources: list[str] = Field(default_factory=lambda: ["google_trends", "reddit", "news"])
+    sources: list[str] = Field(default_factory=lambda: ["google_trends", "wikipedia", "reddit", "news"])
     country: dict[str, str] = Field(default_factory=lambda: {"en": "US", "vi": "VN"})
     refresh_hours: int = Field(6, ge=1)
 

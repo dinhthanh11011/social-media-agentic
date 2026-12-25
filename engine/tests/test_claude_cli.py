@@ -163,3 +163,11 @@ async def test_terminal_ids_do_not_repeat_across_engines(conn, tmp_path):
     a = await TerminalHub(EventBus(conn)).open(["/bin/echo"], tmp_path, {}, "a", interactive=False)
     b = await TerminalHub(EventBus(conn)).open(["/bin/echo"], tmp_path, {}, "b", interactive=False)
     assert len(a.id) > 6 and a.id != b.id
+
+
+def test_a_schema_makes_a_lean_session(hub, tmp_path):
+    a = ClaudeSession(hub, "hi", tmp_path, "opus", ["WebSearch", "WebFetch"], schema={"type": "object"}, system="S").argv("claude")
+    assert a[a.index("--tools") + 1] == "WebSearch,WebFetch" and a[a.index("--system-prompt") + 1] == "S"
+    assert {"--safe-mode", "--strict-mcp-config", "--no-session-persistence"} <= set(a)
+    plain = ClaudeSession(hub, "hi", tmp_path, "opus", []).argv("claude")
+    assert "--tools" not in plain and "--safe-mode" not in plain

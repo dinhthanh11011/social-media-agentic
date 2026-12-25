@@ -23,6 +23,7 @@ def step_type(name: str):
 
 def registry() -> dict[str, StepFn]:
     from ..agents import demo_step  # noqa: F401 - registers agent step types
+    from ..steps import research, writing  # noqa: F401
     return dict(_REGISTRY)
 
 

@@ -31,6 +31,7 @@ class AgentResult:
     cost_usd: float
     session_id: str
     terminal_id: str
+    data: dict | None = None  # the structured output, when a schema was given
 
 
 def _plain(line: str) -> str:
@@ -54,10 +55,12 @@ def parse_reset(text: str) -> datetime:
 
 class ClaudeSession:
     def __init__(self, hub: TerminalHub, prompt: str, cwd: Path, model: str, allowed_tools: list[str],
-                 append_system: str = "", env: dict | None = None, title: str = ""):
+                 append_system: str = "", env: dict | None = None, title: str = "",
+                 schema: dict | None = None, system: str = ""):
         self.hub, self.prompt, self.cwd, self.model = hub, prompt, Path(cwd), model
         self.allowed_tools, self.append_system = allowed_tools, append_system
         self.env, self.title = env or {}, title or "claude"
+        self.schema, self.system = schema, system
 
     def argv(self, exe: str) -> list[str]:
         a = [exe, "-p", self.prompt, "--output-format", "stream-json", "--verbose", "--model", self.model]
@@ -65,6 +68,12 @@ class ClaudeSession:
             a += ["--allowedTools", *self.allowed_tools]
         if self.append_system:
             a += ["--append-system-prompt", self.append_system]
+        if self.schema:
+            # A writing job: only the tools it was given, none of the user's plugins, hooks, MCP servers or CLAUDE.md.
+            a += ["--json-schema", json.dumps(self.schema, ensure_ascii=False), "--safe-mode", "--strict-mcp-config",
+                  "--no-session-persistence", "--tools", ",".join(self.allowed_tools)]
+        if self.system:
+            a += ["--system-prompt", self.system]
         return a
 
     async def run(self, ctx=None) -> AgentResult:
@@ -111,7 +120,7 @@ class ClaudeSession:
                 raise UsageLimited(parse_reset(text), "Claude usage limit reached")
             raise StepFailed(f"claude error: {text[:400]}")
         res = AgentResult(text, False, float(result.get("total_cost_usd") or 0), str(result.get("session_id", "")),
-                          term.id)
+                          term.id, result.get("structured_output"))
         if ctx is not None:
             await ctx.cost("claude", res.cost_usd)
         return res

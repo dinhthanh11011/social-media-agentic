@@ -11,10 +11,21 @@ dependencies = [
   "keyring>=25",
   "httpx>=0.27",
   "websockets>=13",
+  "edge-tts>=7.4.2",
+  "feedparser>=6.0.14",
+  "jsonschema>=4.26.0",
+  "pillow>=13.0.0",
 ]
 
 [project.scripts]
 sma = "sma.cli:main"
+
+[project.optional-dependencies]
+align = [
+    "soundfile>=0.14.0",
+    "torch>=2.16.0",
+    "torchaudio>=2.11.1",
+]
 
 [dependency-groups]
 dev = ["pytest>=8", "pytest-asyncio>=0.24"]

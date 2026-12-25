@@ -1,0 +1,108 @@
+import copy
+import json
+
+import pytest
+
+from sma.agents.json_agent import load_schema, problems_of
+from sma.config.schema import AppConfig
+from sma.steps import writing
+from sma.video.project import VideoProject
+
+from .test_research import FACTS, TOPIC
+
+LINE = {"say": "salt stays in the sea forever"}  # 6 words
+SCRIPT = {"title": "T", "scenes": [
+    {"beat": b, "lines": [LINE] * n} for b, n in [("hook", 2), ("raise", 4), *[("step", 4)] * 4, ("turn", 4), ("payoff", 3), ("close", 2)]]}
+EDIT = {"notes": ["tighter hook"], **SCRIPT}
+INPUTS = {"topic_pick": TOPIC, "research_facts": FACTS, "script": SCRIPT}
+FACT = {"template": "fact_card", "chap": ["01", "Cause"], "data": {"title": "Rain", "body": "It dissolves rock"}}
+PIC = {"template": "image_caption", "chap": ["01", "Cause"], "image_query": "salt flat", "data": {"image": "auto", "caption": "Salt"}}
+BOARD = {"scenes": [
+    {"template": "hook_title", "chap": None, "data": {"line1": "Why is the sea", "keyword": "SALTY?"}},
+    FACT, PIC, {**FACT, "image_query": "rain on rock"}, PIC,
+    {"template": "myth_fact", "chap": ["02", "Myth"], "data": {"myth": "a", "fact": "b"}, "image_query": "river"},
+    PIC, {**FACT, "cues": [0, 2]},
+    {"template": "end_card", "chap": None, "data": {"cta": "Follow"}}]}
+
+
+def test_the_fixtures_are_valid():
+    assert writing.script_problems(SCRIPT, AppConfig(), []) == []
+    assert problems(BOARD) == []
+
+
+def problems(board, pictures=True):
+    return writing.storyboard_problems(board, SCRIPT, writing.kit_schemas(), pictures)
+
+
+async def test_script_is_drafted_edited_and_written_as_chunks(make_ctx, agent, conn):
+    ctx = make_ctx("script", INPUTS)
+    conn.execute("insert into content(channel_id, run_id, topic) values (?,?,'t')", (ctx.channel_id, ctx.run_id))
+    agent.answers = [SCRIPT, EDIT]
+    out = await writing.script(ctx)
+    assert out == SCRIPT and [c["model"] for c in agent.calls] == ["opus", "opus"]
+    assert "Write for the ear" in agent.calls[0]["system"] or "You write for the ear" in agent.calls[0]["system"]
+    chunks = json.loads(VideoProject.of_run(ctx.run_dir).chunks.read_text())
+    assert len(chunks) == 9 and chunks[0][0] == [LINE["say"], LINE["say"]]
+    assert conn.execute("select title from content").fetchone()[0] == "T"
+
+
+async def test_script_length_guard(make_ctx, agent):
+    short = copy.deepcopy(EDIT)
+    for s in short["scenes"]:
+        s["lines"] = s["lines"][:1]
+    agent.answers = [SCRIPT, short, EDIT]
+    await writing.script(make_ctx("script", INPUTS))
+    assert "54 spoken words, about 21 seconds" in agent.calls[2]["prompt"]
+
+
+async def test_feedback_repairs_the_last_version(make_ctx, agent):
+    ctx = make_ctx("script", INPUTS, feedback=["the voice took 97 seconds; cut 20 words"])
+    (ctx.workdir / "script_edit.json").write_text(json.dumps(EDIT))
+    agent.answers = [EDIT]
+    await writing.script(ctx)
+    assert len(agent.calls) == 1 and "cut 20 words" in agent.calls[0]["prompt"]
+
+
+@pytest.mark.parametrize("line, words", [
+    ({"say": "it holds 35 grams"}, "spoken words"),
+    ({"say": "we delve into salt"}, "never says"),
+    ({"say": "one two three four five six seven eight nine ten"}, "split it"),
+    ({"say": "..."}, "nothing to say")])
+def test_unspeakable_lines(line, words):
+    s = copy.deepcopy(SCRIPT)
+    s["scenes"][3]["lines"][1] = line
+    assert any(words in p for p in writing.script_problems(s, AppConfig(), ["delve"]))
+
+
+async def test_storyboard_rejects_unknown_template():
+    b = copy.deepcopy(BOARD)
+    b["scenes"][1]["template"] = "hologram"
+    assert "no template" in problems(b)[0]
+    assert await problems_of(b, load_schema("storyboard"), None)
+
+
+def test_storyboard_count_must_match_script():
+    assert "9 scenes" in problems({"scenes": BOARD["scenes"][:-1]})[0]
+
+
+@pytest.mark.parametrize("change, words", [
+    (lambda s: s[1]["data"].pop("body"), "body"),
+    (lambda s: s[7].update(cues=[9]), "cues"),
+    (lambda s: s[2].pop("image_query"), "image_query"),
+    (lambda s: s[3].update(template="image_caption", data=s[2]["data"]), "both use"),
+    (lambda s: s[0].update(chap=["1", "x"]), "chap"),
+    (lambda s: s[1].update(fx=[[1, "boom", 0.5]]), "fx")])
+def test_storyboard_problems(change, words):
+    b = copy.deepcopy(BOARD)
+    change(b["scenes"])
+    assert any(words in p for p in problems(b)), problems(b)
+
+
+def test_no_pictures_when_the_channel_wants_none():
+    assert "no pictures" in problems(BOARD, pictures=False)[0]
+
+
+async def test_storyboard_step(make_ctx, agent):
+    agent.answers = [BOARD]
+    assert await writing.storyboard(make_ctx("storyboard", INPUTS)) == BOARD
+    assert "maxLength" in agent.calls[0]["prompt"] and agent.calls[0]["model"] == "opus"

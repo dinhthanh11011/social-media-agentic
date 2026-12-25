@@ -1,0 +1,38 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "caption",
+  "hashtags",
+  "cover_text",
+  "youtube_title",
+  "youtube_description"
+ ],
+ "properties": {
+  "caption": {
+   "type": "string",
+   "maxLength": 150
+  },
+  "hashtags": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^[^#\\s]+$"
+   },
+   "minItems": 3,
+   "maxItems": 5
+  },
+  "cover_text": {
+   "type": "string",
+   "maxLength": 40
+  },
+  "youtube_title": {
+   "type": "string",
+   "maxLength": 70
+  },
+  "youtube_description": {
+   "type": "string",
+   "maxLength": 500
+  }
+ }
+}

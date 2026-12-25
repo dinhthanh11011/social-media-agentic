@@ -1,0 +1,50 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "topic",
+  "angle",
+  "why_now",
+  "keywords",
+  "hook_idea",
+  "image_ideas"
+ ],
+ "properties": {
+  "topic": {
+   "type": "string",
+   "description": "The question the video answers",
+   "maxLength": 120
+  },
+  "angle": {
+   "type": "string",
+   "description": "The surprising answer in one sentence",
+   "maxLength": 300
+  },
+  "why_now": {
+   "type": "string",
+   "maxLength": 300
+  },
+  "keywords": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 2,
+   "maxItems": 8
+  },
+  "hook_idea": {
+   "type": "string",
+   "description": "A first line for the video",
+   "maxLength": 160
+  },
+  "image_ideas": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "minItems": 2,
+   "maxItems": 6,
+   "description": "Real things a camera could show, in English"
+  }
+ }
+}

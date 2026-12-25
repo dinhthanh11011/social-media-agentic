@@ -1,0 +1,45 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "facts",
+  "correction"
+ ],
+ "properties": {
+  "facts": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "claim",
+     "source_url",
+     "source_name"
+    ],
+    "properties": {
+     "claim": {
+      "type": "string",
+      "maxLength": 400
+     },
+     "source_url": {
+      "type": "string",
+      "pattern": "^https?://"
+     },
+     "source_name": {
+      "type": "string",
+      "maxLength": 80
+     }
+    }
+   },
+   "minItems": 4,
+   "maxItems": 10
+  },
+  "correction": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "What is wrong with the angle, or null"
+  }
+ }
+}
