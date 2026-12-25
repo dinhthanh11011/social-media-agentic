@@ -259,7 +259,36 @@ social-media-agentic/
 5. **Học:** learn, experiments, Proposals, rnd_scout.
 6. **Nhiều kênh:** chạy song song, kiểm soát ngân sách, kênh tiếng Việt + tiếng Anh.
 
-## 15. Để người làm tự quyết
+## 15. Các quyết định của người thiết kế (sau vòng review)
+
+- **Phạm vi v1:**
+  - Engine an toàn cho nhiều kênh ngay từ giai đoạn 1: scheduler phân xử giữa các kênh, có slot giới hạn cho render, agent và trình duyệt.
+  - Mục tiêu nghiệm thu đầu tiên là một kênh chạy trọn vòng.
+  - Giai đoạn 6 chỉ là mở rộng, tinh chỉnh và chạy thật nhiều kênh.
+- **Chi phí và thời gian mỗi video:**
+  - Mục tiêu ≤ 15 phút và ≤ $1 mỗi video ở chế độ `auto`.
+  - Vì vậy giai đoạn 2 làm `kit` trước. `bespoke` chỉ dùng cho cảnh hook và khi kit thiếu mẫu.
+  - Mỗi run đều ghi nhận thời gian và chi phí để đo lại.
+- **Phân phối:**
+  - Bản dùng cá nhân, chạy từ repo. `make dev` build Studio bằng SwiftPM/xcodebuild ra `.app` ký ad-hoc. Engine chạy bằng `uv run` qua LaunchAgent trỏ vào repo.
+  - Không notarize, không nhúng Python/Rust. Script `scripts/bootstrap.sh` cài toolchain (uv, Rust, ffmpeg, Camoufox, model MMS_FA).
+- **make-video:**
+  - Chuyển vào `skills/make-video/` thành bản thuộc app, được phép sửa đường dẫn.
+  - Mỗi slot render dùng một `CARGO_TARGET_DIR` riêng, clone APFS từ target gốc như skill đã mô tả. Nhờ vậy nhiều run chạy song song không đụng nhau.
+  - Bản gốc ngoài `~/.claude/skills` không bị đụng tới.
+- **Đề xuất loại code:**
+  - Agent sửa trên một git branch riêng trong repo này và chạy test.
+  - Trang Proposals hiện diff và kết quả test. Người dùng duyệt thì merge vào `main`, rồi engine tự khởi động lại; lỗi khi khởi động thì tự rollback về commit trước.
+  - Skill và workflow cũng theo cơ chế git này.
+
+- **Kế hoạch và theo dõi tiến độ:**
+  - Có một roadmap tổng phủ đủ 6 giai đoạn, với checklist nghiệm thu cho từng giai đoạn (`docs/superpowers/plans/roadmap.md`).
+  - Kế hoạch chi tiết đến mức từng task chỉ viết cho giai đoạn 1–2 trước. Giai đoạn sau chỉ viết khi giai đoạn trước xong, vì phụ thuộc vào kết quả thực tế (Camoufox hay Patchright, reach khi đăng từ web, cách đọc số liệu).
+- **Cô lập tài khoản:**
+  - v1 hỗ trợ cấu hình proxy riêng cho mỗi account, cùng kiểm tra IP và fingerprint khi mở profile.
+  - Có mua proxy hay không là quyết định của người dùng. Không có proxy thì các account dùng chung IP nhà, và app cảnh báo rủi ro.
+
+## 16. Để người làm tự quyết
 
 - Thư viện cụ thể: Camoufox hay Patchright (thử cả hai với TikTok Studio, chọn cái ổn định hơn), APScheduler hay tự viết scheduler, GRDB hay chỉ gọi API cho Studio.
 - Thiết kế hình ảnh chi tiết của Studio (theo phong cách macOS native, sidebar + nội dung).
