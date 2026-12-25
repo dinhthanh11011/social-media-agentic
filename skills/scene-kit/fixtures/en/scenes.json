@@ -1,0 +1,175 @@
+[
+ {
+  "template": "hook_title",
+  "chap": null,
+  "crit": false,
+  "data": {
+   "pill": "Everyday science",
+   "line1": "Why is the ocean",
+   "keyword": "SALTY?",
+   "icon": "drop",
+   "sub_runs": [
+    [
+     "…when every river tastes ",
+     "fg"
+    ],
+    [
+     "fresh",
+     "acc"
+    ]
+   ],
+   "chips": [
+    [
+     "35 g",
+     "salt per litre"
+    ],
+    [
+     "97%",
+     "of all water"
+    ]
+   ]
+  }
+ },
+ {
+  "template": "fact_card",
+  "chap": [
+   "01",
+   "The cause"
+  ],
+  "crit": false,
+  "data": {
+   "kicker": "It starts with rain",
+   "title": "Rain slowly dissolves rock",
+   "icon": "atom",
+   "body": "Raindrops are slightly acidic, so they pull minerals out of stone."
+  }
+ },
+ {
+  "template": "big_number",
+  "chap": [
+   "01",
+   "The cause"
+  ],
+  "crit": false,
+  "data": {
+   "value": 4,
+   "unit": "billion tonnes a year",
+   "label": "Salt that rivers carry to the sea",
+   "note": "That is about 11 million tonnes every single day."
+  }
+ },
+ {
+  "template": "compare_2",
+  "chap": [
+   "02",
+   "The trick"
+  ],
+  "crit": false,
+  "data": {
+   "left": {
+    "title": "River water",
+    "value": "0.1 g",
+    "note": "of salt in every litre"
+   },
+   "right": {
+    "title": "Sea water",
+    "value": "35 g",
+    "note": "of salt in every litre"
+   },
+   "verdict": "The sea is 350 times saltier"
+  }
+ },
+ {
+  "template": "list_3",
+  "chap": [
+   "02",
+   "The trick"
+  ],
+  "crit": false,
+  "data": {
+   "title": "How the salt gets trapped",
+   "items": [
+    "Rivers bring in dissolved minerals",
+    "The sun evaporates only the water",
+    "The salt stays behind, year after year"
+   ]
+  }
+ },
+ {
+  "template": "image_caption",
+  "chap": [
+   "03",
+   "The proof"
+  ],
+  "crit": false,
+  "data": {
+   "image": "test.png",
+   "caption": "Salt flats are what an old sea leaves behind",
+   "credit": "Photo: Test Photographer / Pexels"
+  }
+ },
+ {
+  "template": "timeline",
+  "chap": [
+   "03",
+   "The proof"
+  ],
+  "crit": false,
+  "data": {
+   "title": "Four billion years of salt",
+   "points": [
+    {
+     "year": "4 bn years ago",
+     "text": "The first oceans form, nearly fresh"
+    },
+    {
+     "year": "3.8 bn",
+     "text": "Rain and volcanoes add minerals"
+    },
+    {
+     "year": "500 m",
+     "text": "Saltiness settles near today's level"
+    },
+    {
+     "year": "Today",
+     "text": "Salt in equals salt out"
+    }
+   ]
+  }
+ },
+ {
+  "template": "myth_fact",
+  "chap": [
+   "04",
+   "The myth"
+  ],
+  "crit": true,
+  "data": {
+   "myth": "The sea gets saltier every year",
+   "fact": "Its salt level has been stable for millions of years"
+  }
+ },
+ {
+  "template": "quote",
+  "chap": [
+   "04",
+   "The myth"
+  ],
+  "crit": false,
+  "data": {
+   "text": "The cure for anything is salt water: sweat, tears or the sea.",
+   "author": "Isak Dinesen, writer"
+  },
+  "bg": "test.png"
+ },
+ {
+  "template": "end_card",
+  "chap": null,
+  "crit": false,
+  "data": {
+   "cta": "Follow for one why a day",
+   "handle": "@why.daily",
+   "next_hint": "Next: why is the sky blue, but sunsets red?"
+  }
+ }
+]

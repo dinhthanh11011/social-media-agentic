@@ -91,4 +91,4 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 | Ngày | Ghi chú |
 |---|---|
 | 2026-12-25 | Duyệt spec. Kênh đầu: "Why?" (en). Viết roadmap và kế hoạch GĐ 1–2 |
-- 2026-12-25: nghiệm thu giai đoạn 1; review tìm ra 12 lỗi, đã sửa hết kèm test. Còn 1 ô: thử bootstrap trên máy sạch. Bắt đầu giai đoạn 2.
+| 2026-12-25 | Nghiệm thu GĐ 1; review tìm ra 12 lỗi, đã sửa hết kèm test. Còn 1 ô: thử bootstrap trên máy sạch. Bắt đầu GĐ 2 |

@@ -33,6 +33,15 @@
 - Missing optional keys (Pexels, Gemini) degrade gracefully: the step falls back and logs why. They never fail the run.
 - Music: Incompetech (CC BY 4.0). The credit line is appended to the post caption.
 
+## Decisions made while building (they win over the text below)
+
+- 2026-12-25, user: the video core comes first and must be the best it can be; platforms and publishing are add-ons.
+- 2026-12-25, user: one video renders in several shapes. `scene-kit --format 9x16|16x9|1x1|4x5`; config `video.formats` (default `["9x16"]`).
+  Script, voice, captions and pictures are shared; only the render and its checks run per shape.
+- Kit defaults follow the project folder (`vo/vo.json`, `caps.json`), not make-video's `out/`.
+- Scenes may have `bg` (a dimmed full-screen picture) and `cues` (caption chunk on which each element appears).
+- The voice is chosen by comparison (Task 2), not fixed to edge-tts.
+
 ## Review Focus
 
 1. **The agent returns a script that is too long or too short for 60–90 s.** The `script` step re-asks with the measured estimate before any TTS spend. After TTS, a real duration outside the range sends the run back to `script` once. Tests: `test_script_length_guard`, `test_voice_duration_out_of_range_requests_rerun` (Tasks 6, 7).
@@ -134,20 +143,20 @@ docs/notes/spike-voice.md
 | myth_fact | myth, fact |
 | end_card | cta, handle, next_hint |
 
-- [ ] **Step 1:** Write failing Rust tests in `spec.rs`:
+- [x] **Step 1:** Write failing Rust tests in `spec.rs`:
   - `parses_fixture_scenes`
   - `rejects_unknown_template` (an error naming the template)
   - `brand_from_json_roundtrip`
-- [ ] **Step 2:** Run `cd skills/scene-kit && cargo test` (first build ~4 min) → FAIL. Implement `spec.rs` and `brand.rs`. Replace `scenes/mod.rs` dispatch with `templates::draw(&spec, t, dur)`. Run → PASS.
-- [ ] **Step 3:** Implement the 10 templates, porting the layouts from `starters/` and the kit helpers (`title`, `reveal`, `pop`, `glass`, `card`, `bar`, `badge`, `pill`, `count`). Every text line goes through `fit(text, max_w, size)`, which reduces the size until `kit::tw` ≤ `max_w`. `image_caption` loads the image as a data URI read from `--images`; if fframes media lookup works for images, prefer that. Write `schemas/<template>.json` and `TEMPLATES.md`, with one example and a one-line "when to use" per template.
-- [ ] **Step 4:** Build the fixtures:
+- [x] **Step 2:** Run `cd skills/scene-kit && cargo test` (first build ~4 min) → FAIL. Implement `spec.rs` and `brand.rs`. Replace `scenes/mod.rs` dispatch with `templates::draw(&spec, t, dur)`. Run → PASS.
+- [x] **Step 3:** Implement the 10 templates, porting the layouts from `starters/` and the kit helpers (`title`, `reveal`, `pop`, `glass`, `card`, `bar`, `badge`, `pill`, `count`). Every text line goes through `fit(text, max_w, size)`, which reduces the size until `kit::tw` ≤ `max_w`. `image_caption` loads the image as a data URI read from `--images`; if fframes media lookup works for images, prefer that. Write `schemas/<template>.json` and `TEMPLATES.md`, with one example and a one-line "when to use" per template.
+- [x] **Step 4:** Build the fixtures:
   - `fixtures/en` and `fixtures/vi`: 10 scenes each (one per template), silent `vo.json` with `dur` 3 s each, an empty caps file
   - `cargo build --release`, then in each fixture dir run `scene-kit inspect` and `scene-kit strip -n 10 --columns 5 --width 300`
-- [ ] **Step 5:** Verify:
+- [x] **Step 5:** Verify:
   - `inspect` shows no missing glyphs and no real outside-canvas text (check the PNG for the known false positives)
   - Read both `strip.png` files: no overlap or clipping
   - Save the strips to `docs/notes/phase2/kit-{en,vi}.png`
-- [ ] **Step 6:** Commit: `feat(scene-kit): data-driven fframes kit with 10 templates`.
+- [x] **Step 6:** Commit: `feat(scene-kit): data-driven fframes kit with 10 templates`.
 
 ### Task 4: Video project layout, captions builder
 

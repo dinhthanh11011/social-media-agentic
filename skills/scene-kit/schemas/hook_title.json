@@ -1,0 +1,90 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "hook_title",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "line1",
+  "keyword"
+ ],
+ "properties": {
+  "pill": {
+   "type": "string",
+   "description": "Small topic label",
+   "maxLength": 28
+  },
+  "line1": {
+   "type": "string",
+   "description": "Start of the question",
+   "minLength": 1,
+   "maxLength": 34
+  },
+  "keyword": {
+   "type": "string",
+   "description": "The word that carries the question, in huge letters",
+   "minLength": 1,
+   "maxLength": 14
+  },
+  "sub_runs": {
+   "type": "array",
+   "maxItems": 4,
+   "description": "Teaser line as coloured runs; at most 46 characters in all",
+   "items": {
+    "type": "array",
+    "minItems": 2,
+    "maxItems": 2,
+    "prefixItems": [
+     {
+      "type": "string"
+     },
+     {
+      "enum": [
+       "acc",
+       "crit",
+       "fg"
+      ]
+     }
+    ]
+   }
+  },
+  "chips": {
+   "type": "array",
+   "maxItems": 2,
+   "description": "Up to two [big, small] facts",
+   "items": {
+    "type": "array",
+    "minItems": 2,
+    "maxItems": 2,
+    "prefixItems": [
+     {
+      "type": "string",
+      "maxLength": 10
+     },
+     {
+      "type": "string",
+      "maxLength": 22
+     }
+    ]
+   }
+  },
+  "icon": {
+   "type": "string",
+   "enum": [
+    "none",
+    "bolt",
+    "atom",
+    "leaf",
+    "globe",
+    "brain",
+    "clock",
+    "heart",
+    "drop",
+    "eye",
+    "moon",
+    "sun",
+    "flame"
+   ],
+   "description": "Line icon that fits the subject; none = the channel logo (hook) or no icon."
+  }
+ }
+}

@@ -1,0 +1,24 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "quote",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "text",
+  "author"
+ ],
+ "properties": {
+  "text": {
+   "type": "string",
+   "description": "A real, sourced quote",
+   "minLength": 1,
+   "maxLength": 130
+  },
+  "author": {
+   "type": "string",
+   "description": "Who said it",
+   "minLength": 1,
+   "maxLength": 44
+  }
+ }
+}

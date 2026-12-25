@@ -1,0 +1,27 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "end_card",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "cta"
+ ],
+ "properties": {
+  "cta": {
+   "type": "string",
+   "description": "One thing to do",
+   "minLength": 1,
+   "maxLength": 44
+  },
+  "handle": {
+   "type": "string",
+   "description": "Channel handle",
+   "maxLength": 30
+  },
+  "next_hint": {
+   "type": "string",
+   "description": "Teaser for the next video",
+   "maxLength": 70
+  }
+ }
+}

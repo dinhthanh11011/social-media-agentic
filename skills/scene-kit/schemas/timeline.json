@@ -1,0 +1,45 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "timeline",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "title",
+  "points"
+ ],
+ "properties": {
+  "title": {
+   "type": "string",
+   "description": "What happened over time",
+   "minLength": 1,
+   "maxLength": 40
+  },
+  "points": {
+   "type": "array",
+   "minItems": 3,
+   "maxItems": 5,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "year",
+     "text"
+    ],
+    "properties": {
+     "year": {
+      "type": "string",
+      "description": "When",
+      "minLength": 1,
+      "maxLength": 18
+     },
+     "text": {
+      "type": "string",
+      "description": "What happened",
+      "minLength": 1,
+      "maxLength": 48
+     }
+    }
+   }
+  }
+ }
+}

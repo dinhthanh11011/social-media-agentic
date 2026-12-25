@@ -1,0 +1,71 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "compare_2",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "left",
+  "right"
+ ],
+ "properties": {
+  "left": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "title",
+    "value"
+   ],
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "What the left side is",
+     "minLength": 1,
+     "maxLength": 28
+    },
+    "value": {
+     "type": "string",
+     "description": "The one figure or word to compare",
+     "minLength": 1,
+     "maxLength": 14
+    },
+    "note": {
+     "type": "string",
+     "description": "Small print under it",
+     "maxLength": 48
+    }
+   }
+  },
+  "right": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "title",
+    "value"
+   ],
+   "properties": {
+    "title": {
+     "type": "string",
+     "description": "What the right side is",
+     "minLength": 1,
+     "maxLength": 28
+    },
+    "value": {
+     "type": "string",
+     "description": "The one figure or word to compare",
+     "minLength": 1,
+     "maxLength": 14
+    },
+    "note": {
+     "type": "string",
+     "description": "Small print under it",
+     "maxLength": 48
+    }
+   }
+  },
+  "verdict": {
+   "type": "string",
+   "description": "What the difference means",
+   "maxLength": 48
+  }
+ }
+}

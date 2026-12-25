@@ -1,0 +1,181 @@
+[
+ {
+  "template": "hook_title",
+  "chap": null,
+  "crit": false,
+  "data": {
+   "pill": "Giải thích khoa học",
+   "line1": "Vì sao nước biển",
+   "keyword": "MẶN?",
+   "icon": "drop",
+   "sub_runs": [
+    [
+     "…trong khi nước sông thì ",
+     "fg"
+    ],
+    [
+     "ngọt",
+     "acc"
+    ]
+   ],
+   "chips": [
+    [
+     "35 g",
+     "muối mỗi lít"
+    ],
+    [
+     "97%",
+     "lượng nước Trái Đất"
+    ]
+   ]
+  }
+ },
+ {
+  "template": "fact_card",
+  "chap": [
+   "01",
+   "Nguyên nhân"
+  ],
+  "crit": false,
+  "data": {
+   "kicker": "Bắt đầu từ cơn mưa",
+   "title": "Nước mưa hòa tan đá từng chút một",
+   "icon": "atom",
+   "body": "Hạt mưa có tính axit nhẹ, nên kéo được khoáng chất ra khỏi những tảng đá nghìn năm tuổi."
+  }
+ },
+ {
+  "template": "big_number",
+  "chap": [
+   "01",
+   "Nguyên nhân"
+  ],
+  "crit": false,
+  "data": {
+   "value": 39.7,
+   "decimals": 1,
+   "unit": "nghìn ki-lô-mét khối nước",
+   "label": "Lượng nước sông đổ ra biển mỗi năm",
+   "note": "Nước đó mang theo khoảng bốn tỷ tấn muối khoáng hòa tan."
+  }
+ },
+ {
+  "template": "compare_2",
+  "chap": [
+   "02",
+   "Bí quyết"
+  ],
+  "crit": false,
+  "data": {
+   "left": {
+    "title": "Nước sông",
+    "value": "0,1 g",
+    "note": "muối trong mỗi lít nước"
+   },
+   "right": {
+    "title": "Nước biển",
+    "value": "35 g",
+    "note": "muối trong mỗi lít nước"
+   },
+   "verdict": "Nước biển mặn hơn gấp 350 lần"
+  }
+ },
+ {
+  "template": "list_3",
+  "chap": [
+   "02",
+   "Bí quyết"
+  ],
+  "crit": false,
+  "data": {
+   "title": "Muối bị giữ lại như thế nào?",
+   "items": [
+    "Sông mang khoáng chất hòa tan ra biển",
+    "Mặt trời chỉ làm bốc hơi phần nước",
+    "Muối ở lại, tích tụ qua hàng triệu năm",
+    "Đáy biển phun thêm khoáng chất từ các miệng núi lửa ngầm"
+   ]
+  }
+ },
+ {
+  "template": "image_caption",
+  "chap": [
+   "03",
+   "Bằng chứng"
+  ],
+  "crit": false,
+  "data": {
+   "image": "test.png",
+   "caption": "Cánh đồng muối là dấu vết của một vùng biển cổ đã cạn khô",
+   "credit": "Ảnh: Test Photographer / Pexels"
+  }
+ },
+ {
+  "template": "timeline",
+  "chap": [
+   "03",
+   "Bằng chứng"
+  ],
+  "crit": false,
+  "data": {
+   "title": "Bốn tỷ năm tích muối",
+   "points": [
+    {
+     "year": "4 tỷ năm trước",
+     "text": "Đại dương đầu tiên hình thành, gần như nước ngọt"
+    },
+    {
+     "year": "3,8 tỷ năm",
+     "text": "Mưa và núi lửa bổ sung khoáng chất"
+    },
+    {
+     "year": "500 triệu năm",
+     "text": "Độ mặn ổn định gần mức hiện nay"
+    },
+    {
+     "year": "Ngày nay",
+     "text": "Muối vào bằng muối ra"
+    },
+    {
+     "year": "Tương lai",
+     "text": "Gần như không thay đổi"
+    }
+   ]
+  }
+ },
+ {
+  "template": "myth_fact",
+  "chap": [
+   "04",
+   "Lầm tưởng"
+  ],
+  "crit": true,
+  "data": {
+   "myth": "Nước biển mỗi năm một mặn thêm",
+   "fact": "Độ mặn đã ổn định suốt hàng trăm triệu năm, nhờ đáy biển hấp thụ bớt muối"
+  }
+ },
+ {
+  "template": "quote",
+  "chap": [
+   "04",
+   "Lầm tưởng"
+  ],
+  "crit": false,
+  "data": {
+   "text": "Điều kỳ diệu là những thứ quen thuộc nhất lại thường khó giải thích nhất.",
+   "author": "Nguyễn Khuyết Danh, nhà nghiên cứu"
+  },
+  "bg": "test.png"
+ },
+ {
+  "template": "end_card",
+  "chap": null,
+  "crit": false,
+  "data": {
+   "cta": "Theo dõi để mỗi ngày một câu vì sao",
+   "handle": "@visao.moingay",
+   "next_hint": "Tiếp theo: vì sao bầu trời xanh mà hoàng hôn lại đỏ?"
+  }
+ }
+]

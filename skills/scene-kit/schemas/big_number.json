@@ -1,0 +1,39 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "big_number",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "value",
+  "label"
+ ],
+ "properties": {
+  "value": {
+   "type": "number",
+   "description": "At most 4 significant digits; put the scale in `unit` (4 + \"billion tonnes a year\", not 4000000000)",
+   "minimum": -99999,
+   "maximum": 99999
+  },
+  "decimals": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 3
+  },
+  "unit": {
+   "type": "string",
+   "description": "Unit with its scale",
+   "maxLength": 30
+  },
+  "label": {
+   "type": "string",
+   "description": "What is counted",
+   "minLength": 1,
+   "maxLength": 52
+  },
+  "note": {
+   "type": "string",
+   "description": "A comparison people can picture",
+   "maxLength": 80
+  }
+ }
+}
