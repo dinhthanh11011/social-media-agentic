@@ -13,6 +13,7 @@ from sma.events import EventBus
 from sma.steps import bespoke
 from sma.steps import render as step
 from sma.steps.common import project
+from sma.steps.media import kit_scene
 from sma.video import qc, render
 from sma.workflow.defs import parse_yaml
 from sma.workflow.errors import StepFailed
@@ -134,7 +135,7 @@ async def test_bespoke_builds_the_scene_the_agent_wrote(make_ctx, conn, monkeypa
     cfg.video.render_mode = "bespoke"
     ctx = make_ctx("scenes_bespoke", INPUTS, cfg)
     p = project(ctx).ensure()
-    p.write_json(p.scenes, [BOARD["scenes"][0], BOARD["scenes"][1], BOARD["scenes"][-1]])
+    p.write_json(p.scenes, [kit_scene(BOARD["scenes"][k], None, "@h") for k in (0, 3, -1)])
     p.write_json(p.vo, [])
     monkeypatch.setattr(type(p), "read_json", staticmethod(lambda f: [{"dur": 3}]))
     out = await bespoke.scenes_bespoke(ctx)
