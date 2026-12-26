@@ -110,6 +110,9 @@ class Notifier:
                 return self._once(("proposal", p.get("id")), st, "upgrade_failed",
                                   f"{title} was rolled back: the engine did not start with it")
             return None
+        if type == "content.expired":
+            return self._once(("content", p.get("id")), "expired", "review",
+                              f"Video {p.get('id')} was skipped: nobody reviewed it in time. New videos wait until you start one in the Studio")
         if type == "comment.drafted":
             return "comment_drafted", "A reply waits for you in the Inbox"
         return None

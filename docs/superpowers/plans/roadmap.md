@@ -10,8 +10,8 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 | 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | xong 2026-12-26 |
 | 3. Đăng bài | [2026-12-26-phase3-review-publish.md](2026-12-26-phase3-review-publish.md) | xong 2026-12-26, trừ ô đăng 5 video thật |
 | 4. Tương tác + số liệu | [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-metrics.md) | xong 2026-12-26 |
-| 5. Học + tự cải thiện | [2026-12-26-phase5-learn-improve.md](2026-12-26-phase5-learn-improve.md) | dựng xong 2026-12-26, chờ nghiệm thu |
-| 6. Nhiều kênh + kênh tiếng Việt | viết sau khi xong GĐ 5 | — |
+| 5. Học + tự cải thiện | [2026-12-26-phase5-learn-improve.md](2026-12-26-phase5-learn-improve.md) | xong 2026-12-26 |
+| 6. Làm kênh Why? lớn lên | [2026-12-26-phase6-grow-channel.md](2026-12-26-phase6-grow-channel.md) | dựng xong 2026-12-26, chờ nghiệm thu |
 
 ## Giai đoạn 1: Nền
 
@@ -99,13 +99,21 @@ Kế hoạch: [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-met
 - [x] `rnd_scout` chạy hằng tuần và tạo đề xuất có nguồn
   - Bằng chứng: engine thật, lần chạy đầu → 7 ý tưởng miễn phí, mỗi ý ≥ 1 nguồn (VieNeu-TTS v3, Cloudflare FLUX khi Gemini hết quota, TikTok `is_aigc`, …); learn + scout tốn $0.19
 
-## Giai đoạn 6: Nhiều kênh + kênh tiếng Việt (tiêu chí sơ bộ)
+## Giai đoạn 6: Làm kênh Why? lớn lên
 
-- [ ] 3 kênh chạy song song trong giới hạn slot và ngân sách
-- [ ] Kênh tiếng Việt chạy thật; theo dõi trạng thái affiliate TikTok Shop VN
-- [ ] Proxy riêng cho từng account (tùy chọn) và cảnh báo khi các account dùng chung IP
-- [ ] Bước `character` (khi `video.characters=recurring`): nhân vật nhất quán qua các video
-- [ ] Gắn sản phẩm khi kênh đủ điều kiện, tối đa `publishing.max_shoppable_per_day` video mỗi ngày
+- [x] Tự sản xuất theo lịch: giữ sẵn `cadence.lead_days` ngày video; tối đa ⌈videos/days⌉+1 lần bắt đầu mỗi ngày, cách nhau ≥ 60 phút; dừng khi hết ngân sách
+  - Bằng chứng: engine thật tự bắt đầu run 5 sau khi khởi động lại → video "Why do your fingers get wrinkly in water?" chờ duyệt (QC 7.0, $2.66)
+- [x] Cổng duyệt giữ mặc định (`autonomy.publish_mode=review`); quá `review_timeout_hours` thì làm theo `review_timeout_action`
+- [x] Bước `character` + linh vật trong scene-kit: nhân vật giống nhau ở mọi video, đổi tâm trạng theo cảnh
+  - Bằng chứng: `docs/notes/phase6/mascot-9x16.png`, `mascot-16x9.png`, video thật `video-mascot.jpg` (run 5)
+- [x] Ý tưởng scout: Gemini hết quota thì chuyển ngay sang ảnh stock; thông báo lỗi TikTok rõ ràng; hook 2 giây + kết thúc vòng lặp
+  - Đã đóng 7 đề xuất của scout: #3, #6, #8 đã làm trong GĐ 6; #2 Cloudflare FLUX hoãn (cần tài khoản Cloudflare, đã có ảnh stock và tranh vẽ); #4, #5 VieNeu/Kokoro hoãn cùng kênh tiếng Việt; #7 độ mới của Shorts chưa có xác nhận, để learn tự kiểm
+
+Hoãn theo yêu cầu của chủ kênh (2026-12-26: "tạm thời bỏ qua kênh này, tập trung kênh hiện tại trước"):
+
+- 3 kênh chạy song song; kênh tiếng Việt; affiliate TikTok Shop VN
+- Proxy riêng cho từng account và cảnh báo dùng chung IP
+- Gắn sản phẩm (`publishing.max_shoppable_per_day`)
 
 ## Nhật ký
 
@@ -116,3 +124,4 @@ Kế hoạch: [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-met
 | 2026-12-26 | Chạy nghiệm thu GĐ 2: 4 video en (QC 6,5 / 6 / 6,5 / 6,5) và 1 video vi (QC 7). Review độc lập tìm ra 12 điểm, đã sửa kèm test. Thêm tranh vẽ riêng cho từng cảnh |
 | 2026-12-26 | Nghe duyệt: giọng vi đổi sang Minh Đức. Pexels ngừng cấp key, dùng nguồn ảnh không cần key. Sửa bespoke (thư viện dylib). Dựng GĐ 3: review, calendar, folder, YouTube, TikTok; nghiệm thu thư mục đạt |
 | 2026-12-26 | Đăng thật lên YouTube (private) và TikTok (inbox). Dựng GĐ 4: số liệu, Analytics, Inbox trả lời bình luận, thông báo. Review độc lập tìm ra 1 lỗi nghiêm trọng (đọc lại số liệu mỗi 15 s) và 5 lỗi quan trọng, đã sửa hết kèm test |
+| 2026-12-26 | Gộp GĐ 5 (PR #6). Chủ kênh hoãn kênh tiếng Việt; GĐ 6 đổi thành "làm kênh Why? lớn lên": tự sản xuất theo lịch, linh vật, ý tưởng scout. Review độc lập: 0 nghiêm trọng, 3 quan trọng (+1 nâng hạng), đã sửa hết kèm test. Video tự động đầu tiên đang chờ duyệt |

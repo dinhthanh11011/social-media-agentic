@@ -153,6 +153,18 @@ async def test_limits_retry_later(connected, tmp_path):
             await adapter(TikTok(init_error=(code, err)), tmp_path).publish(post(), {"9x16": clip(tmp_path, 3 * MB)})
 
 
+async def test_tiktok_unaudited_is_needs_human(connected, tmp_path):
+    with pytest.raises(NeedsHuman, match="until TikTok audits it"):
+        await adapter(TikTok(init_error=(403, "unaudited_client_can_only_post_to_private_accounts")), tmp_path).publish(
+            post(), {"9x16": clip(tmp_path, 3 * MB)})
+
+
+async def test_tiktok_privacy_mismatch_is_needs_human(connected, tmp_path):
+    with pytest.raises(NeedsHuman, match="privacy"):
+        await adapter(TikTok(init_error=(400, "privacy_level_option_mismatch")), tmp_path).publish(
+            post(), {"9x16": clip(tmp_path, 3 * MB)})
+
+
 def test_authorize_url_for_desktop():
     url, verifier = tiktok.authorize_url("ck", "http://127.0.0.1:5000/callback/", state="s")
     q = httpx.URL(url).params

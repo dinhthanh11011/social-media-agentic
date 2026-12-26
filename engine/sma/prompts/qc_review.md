@@ -19,5 +19,7 @@ Look for:
 - a picture that does not show what the scene is about, or looks wrong or misleading next to the words
 - the same look several times in a row, empty frames, elements that appear long before or after they are mentioned
 - wrong numbers, wrong units, claims beyond the facts, statements that are false as written, spelling mistakes
+- a hook that does not land within the first two seconds, or an ending that does not lead back into the opening (the video should loop);
+  name either in the issues when it fails, with `fix_from` "script"
 Report each problem with its scene number and a concrete fix. `fix_from` is "storyboard" for anything visual, "script" when the words themselves
 fail, null when it can be published as it is.

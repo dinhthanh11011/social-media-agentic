@@ -1,0 +1,21 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["moods"],
+ "properties": {
+  "moods": {
+   "type": "array",
+   "description": "The scenes on which the character appears, each with its mood",
+   "maxItems": 9,
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["scene", "mood"],
+    "properties": {
+     "scene": {"type": "integer", "minimum": 0},
+     "mood": {"type": "string", "enum": ["curious", "surprised", "thinking", "happy", "wow", "skeptical", "wave"]}
+    }
+   }
+  }
+ }
+}

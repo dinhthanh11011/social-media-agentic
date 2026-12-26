@@ -16,6 +16,7 @@ A video is `scenes.json`: a list with one entry per scene, in the same order as 
 | `fx` | `[[second, "pop" \| "click" \| "typing" \| "whoosh", volume 0..1]]`. Pops closer than 20 s are dropped |
 | `min` | length in seconds of a scene without voice |
 | `push`, `focus` | camera push (0.045) and its focus height; leave out |
+| `mascot` | the channel's character beside the captions in this mood: `curious` `surprised` `thinking` `happy` `wow` `skeptical` `wave`. Only drawn when brand.json has `"mascot": true`; on the end card it waves in place of the logo |
 
 Elements for `cues`: `hook_title` [title, teaser] · `big_number` [number, note] · `fact_card` [title, body] · `compare_2` [left, right, verdict] ·
 `list_3` one per item · `timeline` one per point · `quote` [quote, author] · `myth_fact` [myth, fact] · `end_card` [call, next hint].

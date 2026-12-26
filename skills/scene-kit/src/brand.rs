@@ -26,6 +26,7 @@ struct Raw {
     lang: Lang,
     logo: Option<Logo>,
     watermark: bool,
+    mascot: bool,
     acc: Option<String>,
     acc_l: Option<String>,
     acc2: Option<String>,
@@ -47,6 +48,8 @@ pub struct Brand {
     pub logo: &'static str,
     /// Logo + name, half transparent, under the karaoke.
     pub watermark: bool,
+    /// The channel has a recurring character (`mascot.rs`): scenes that name a mood show it.
+    pub mascot: bool,
     /// Main accent, its light tint, the second accent.
     pub acc: &'static str,
     pub acc_l: &'static str,
@@ -106,6 +109,7 @@ impl Brand {
             lang: r.lang,
             logo: leak(logo.chars().take(3).collect()),
             watermark: r.watermark,
+            mascot: r.mascot,
             acc,
             acc_l,
             acc2,
@@ -147,6 +151,12 @@ pub fn rgba(hex: &str, a: f32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn brand_mascot_defaults_off() {
+        assert!(!Brand::from_json("{}").unwrap().mascot);
+        assert!(Brand::from_json(r#"{"mascot": true}"#).unwrap().mascot);
+    }
 
     #[test]
     fn brand_from_json_roundtrip() {

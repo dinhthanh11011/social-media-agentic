@@ -29,6 +29,11 @@ CHUNK = 10 * 1024 * 1024  # TikTok allows 5 to 64 MB a chunk
 MIN_CHUNK = 5 * 1024 * 1024
 LIMITS = {"rate_limit_exceeded", "spam_risk_too_many_posts", "spam_risk_too_many_pending_share", "reached_active_user_cap"}
 LOGIN = {"access_token_invalid", "scope_not_authorized"}
+ASK = {  # refusals a person has to settle; posting again would only be refused again
+    "unaudited_client_can_only_post_to_private_accounts":
+        "TikTok allows this app to post only to a private account until TikTok audits it: post from the inbox, or set the account to private",
+    "privacy_level_option_mismatch": "TikTok refused the privacy setting: choose another TikTok privacy in Settings",
+}
 INBOX_NOTE = ("Sent to the TikTok inbox: open TikTok, finish the post there, paste the caption below "
               "and turn on the AI-generated content label.")
 
@@ -142,6 +147,8 @@ class TikTokAdapter:
             return body.get("data") or {}
         if code in LOGIN or r.status_code == 401:
             raise LoginExpired(f"TikTok did not accept the login ({code}): sign in again from Settings")
+        if code in ASK:
+            raise NeedsHuman(ASK[code])
         if code in LIMITS or r.status_code == 429:
             later = datetime.now(timezone.utc) + (timedelta(minutes=2) if code == "rate_limit_exceeded" else timedelta(hours=6))
             raise RetryLater(later, f"TikTok's limit: {code}")

@@ -37,7 +37,13 @@ deferred-minor fixes (a22a4ac). Phase 4 is on branch `phase4-engage-metrics` (NO
   (2) a real comment to answer: test video is private (comments off) — needs an unlisted/public video and a comment;
   (3) Telegram: bot via BotFather, token in Settings → API keys, chat id in Notifications, then Send test.
   Optional: reconnect YouTube once more + enable "YouTube Analytics API" in Google Cloud for watch time.
-- Phase 5 plan is written only after Phase 4 is accepted (roadmap rule).
+- Phase 5 merged (PR #6, 7a7b8fb). Phase 6 = "grow the Why? channel" (`docs/superpowers/plans/2026-12-26-phase6-grow-channel.md`,
+  branch phase6-grow-channel, ledger `.superpowers/sdd/...` deleted after review). The owner deferred the VN channel, TikTok Shop,
+  multi-channel and proxies (memory: vn-channel-deferred). Built: ProducerService (videos on the cadence, buffer `cadence.lead_days`,
+  hold after an unreviewed skip until a video is started by hand), review timeout, mascot in scene-kit + `character` step,
+  Gemini fail-soft, TikTok error messages, loop/hook prompt rules. Live engine runs the branch since 2026-12-26
+  (backup app.db.before-phase6); channel 1 has video.characters=recurring and brand logo "?". First auto video: run 5 /
+  content 2 "Why do your fingers get wrinkly in water?", QC 7.0, $2.66, waiting for review. Scout proposals 2–8 closed.
 - TikTok account region is Vietnam and cannot be changed (TikTok sets it at sign-up; settings page has no option).
 
 ## Not checked by hand

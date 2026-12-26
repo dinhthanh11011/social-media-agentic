@@ -92,9 +92,10 @@ def inputs(p: VideoProject, fmt: str, music_db: float = -20) -> list[str]:
     return list(map(str, a))
 
 
-def write_brand(p: VideoProject, name: str, brand: dict, lang: str) -> None:
+def write_brand(p: VideoProject, name: str, brand: dict, lang: str, mascot: bool = False) -> None:
+    """`mascot`: the channel has a recurring character (video.characters=recurring)."""
     b = {**DEFAULT_BRAND, **({"name": name.upper()[:18], "logo": {"text": name.strip()[:1].upper() or "?"}} if name else {}), **brand}
-    p.write_json(p.brand, {**b, "lang": lang})
+    p.write_json(p.brand, {**b, "lang": lang, **({"mascot": True} if mascot else {})})
 
 
 def media_info(path: Path, text: str) -> dict:

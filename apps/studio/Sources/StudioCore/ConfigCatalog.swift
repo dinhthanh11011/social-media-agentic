@@ -42,6 +42,8 @@ public enum ConfigCatalog {
         "cadence.timezone": .init("Time zone", "Time zone of the posting windows, such as America/New_York."),
         "cadence.min_gap_minutes": .init("Minimum gap", "Minutes between two posts."),
         "cadence.max_per_day": .init("Most posts per day", "Never post more than this in one day."),
+        "cadence.auto_produce": .init("Make videos automatically", "Start a new video whenever fewer than the buffer are waiting. Each one still waits for your review when Publishing is Review."),
+        "cadence.lead_days": .init("Buffer (days)", "How many days of videos to keep made ahead."),
         "budget.monthly_cap_usd": .init("Monthly limit", "US dollars per calendar month."),
         "budget.per_video_cap_usd": .init("Limit per video", "US dollars for one video."),
         "budget.on_exceed": .init("When a limit is reached", "Pause the work, or continue with cheaper models."),

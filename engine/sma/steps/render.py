@@ -11,7 +11,7 @@ from .common import channel, project
 @step_type("render")
 async def render(ctx: StepContext) -> dict:
     p, ch, formats = project(ctx), channel(ctx), list(dict.fromkeys([*ctx.config.video.formats, *channel_formats(ctx.conn, ctx.channel_id)]))
-    kit.write_brand(p, ch.name, ch.brand, ctx.config.content.language)
+    kit.write_brand(p, ch.name, ch.brand, ctx.config.content.language, ctx.config.video.characters == "recurring")
     own = ctx.inputs.get("scenes_bespoke", {}).get("kit_exe")
     exe = Path(own) if own and Path(own).exists() else await kit.kit_binary(ctx.slot_index or 0, ctx.log)
     for old in p.out_dir.glob("video*.mp4"):
