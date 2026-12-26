@@ -70,7 +70,7 @@ async def caption_post(ctx: StepContext) -> dict:
     row = {"topic": topic["topic"], "title": script["title"], "script_json": json.dumps(script, ensure_ascii=False),
            "video_path": render["mp4"], "caption": r["caption"], "credits_json": json.dumps(credits, ensure_ascii=False),
            "videos_json": json.dumps(render.get("videos") or {"9x16": render["mp4"]}),
-           "youtube_description": out["youtube_description"], "qc_score": q.get("score"),
+           "youtube_description": out["youtube_description"], "youtube_title": r["youtube_title"], "qc_score": q.get("score"),
            "qc_issues_json": json.dumps(q.get("issues", []), ensure_ascii=False),
            "hashtags_json": json.dumps(r["hashtags"], ensure_ascii=False), "ai_label": 1,
            # A person approves this step in review mode; the runner then makes it "ready".

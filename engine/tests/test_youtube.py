@@ -141,7 +141,9 @@ def test_authorize_url_uses_pkce_and_loopback():
     q = httpx.URL(url).params
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth")
     assert q["code_challenge_method"] == "S256" and q["redirect_uri"] == "http://127.0.0.1:5555"
-    assert q["scope"] == "https://www.googleapis.com/auth/youtube.upload" and q["access_type"] == "offline"
+    assert q["scope"].split() == ["https://www.googleapis.com/auth/youtube.upload",  # post videos
+                                  "https://www.googleapis.com/auth/youtube.force-ssl"]  # edit the channel, reply to comments
+    assert q["access_type"] == "offline"
     assert 43 <= len(verifier) <= 128 and q["state"] == "s"
 
 
@@ -223,4 +225,63 @@ async def test_long_description_keeps_its_credits(connected, clip):
     g = Google()
     await adapter(g).publish(post(youtube_description="y" * 6000 + "\n\nMusic: M", credits=["Music: M"]), {"9x16": clip})
     d = g.metadata["snippet"]["description"]
-    assert len(d) <= 5000 and "Music: M" in d and d.endswith("#ice #science")
+    assert len(d) <= 5000 and "Music: M" in d and d.endswith("#ice #science #Shorts")
+
+
+async def test_shorts_are_tagged_and_carry_the_search_title(connected, clip):
+    g = Google()
+    await adapter(g).publish(post(youtube_title="Why is ice slippery? The real reason"), {"9x16": clip})
+    sn = g.metadata["snippet"]
+    assert sn["title"] == "Why is ice slippery? The real reason" and sn["description"].endswith("#ice #science #Shorts")
+    g = Google()
+    await adapter(g).publish(post(format="16x9"), {"16x9": clip})
+    assert "#Shorts" not in g.metadata["snippet"]["description"] and g.metadata["snippet"]["title"] == "Why is ice slippery?"
+
+
+class Channel:
+    """A fake of the channel and banner endpoints."""
+
+    def __init__(self, refuse: bool = False):
+        self.refuse, self.banner, self.update = refuse, None, None
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        if self.refuse:
+            return httpx.Response(403, json={"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}],
+                                                       "message": "Request had insufficient authentication scopes."}})
+        if req.url.path.endswith("/channelBanners/insert"):
+            self.banner = (req.headers["Content-Type"], req.content)
+            return httpx.Response(200, json={"url": "https://yt3.example/banner"})
+        if req.method == "GET" and req.url.path.endswith("/channels"):
+            assert req.url.params["mine"] == "true"
+            return httpx.Response(200, json={"items": [{"id": "UC1", "brandingSettings": {
+                "channel": {"title": "Why?", "unsubscribedTrailer": "t1"}}}]})
+        if req.method == "PUT" and req.url.path.endswith("/channels"):
+            assert req.url.params["part"] == "brandingSettings"
+            self.update = json.loads(req.content)
+            return httpx.Response(200, json=self.update)
+        return httpx.Response(404)
+
+
+async def test_the_channel_gets_its_description_keywords_and_banner(connected, tmp_path):
+    ch = Channel()
+    banner = tmp_path / "banner.png"
+    banner.write_bytes(b"\x89PNG banner")
+    a = youtube.YouTubeAdapter(transport=httpx.MockTransport(ch))
+    cid = await a.set_branding(7, description="Everyday science in 60 seconds.", keywords=["science", "why", "explained"],
+                               language="en", banner=banner)
+    assert cid == "UC1" and ch.banner == ("image/png", b"\x89PNG banner")
+    b = ch.update["brandingSettings"]
+    assert ch.update["id"] == "UC1" and b["image"]["bannerExternalUrl"] == "https://yt3.example/banner"
+    assert b["channel"] == {"title": "Why?", "unsubscribedTrailer": "t1",  # what was there is kept: the update replaces the part
+                            "description": "Everyday science in 60 seconds.", "keywords": "science why explained",
+                            "defaultLanguage": "en"}
+
+
+async def test_keywords_with_spaces_are_quoted():
+    assert youtube.keyword_text(["science", "science explained", "why"]) == 'science "science explained" why'
+
+
+async def test_a_login_without_the_channel_permission_asks_to_sign_in_again(connected):
+    a = youtube.YouTubeAdapter(transport=httpx.MockTransport(Channel(refuse=True)))
+    with pytest.raises(NeedsHuman, match="sign in again"):
+        await a.set_branding(7, description="d")

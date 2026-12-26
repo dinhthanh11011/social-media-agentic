@@ -11,7 +11,7 @@
  "properties": {
   "caption": {
    "type": "string",
-   "maxLength": 150
+   "maxLength": 200
   },
   "hashtags": {
    "type": "array",

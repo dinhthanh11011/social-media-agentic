@@ -203,3 +203,14 @@ async def test_two_refreshes_at_once_use_the_refresh_token_once(connected, tmp_p
     a = tiktok.TikTokAdapter(transport=httpx.MockTransport(handler), folder_root=tmp_path)
     one, two = await asyncio.gather(a.check(9), a.check(9))
     assert one.ok and two.ok and used == ["r1"]
+
+
+def test_one_chunk_is_the_whole_file():
+    # A real 19.5 MB video: one chunk of 10 MB would leave chunk_size != video_size, which TikTok refuses.
+    assert tiktok.chunks(19_536_280) == (19_536_280, 1)
+    assert tiktok.chunks(10 * MB) == (10 * MB, 1)
+    assert tiktok.chunks(23 * MB) == (10 * MB, 2)
+    for size in (3 * MB, 5 * MB, 12 * MB, 19 * MB + 7, 64 * MB, 200 * MB + 3):
+        chunk, count = tiktok.chunks(size)
+        last = size - chunk * (count - 1)
+        assert count >= 1 and (count > 1 or chunk == size) and last <= 128 * MB

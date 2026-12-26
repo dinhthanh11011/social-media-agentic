@@ -57,7 +57,8 @@ def chunks(size: int) -> tuple[int, int]:
     if size < MIN_CHUNK:
         return size, 1
     chunk = min(CHUNK, size)
-    return chunk, size // chunk
+    count = size // chunk
+    return (size, 1) if count == 1 else (chunk, count)  # one chunk must be the whole file
 
 
 async def sign_in(account_id: int, open_url, transport: httpx.AsyncBaseTransport | None = None, timeout: float = 300) -> None:

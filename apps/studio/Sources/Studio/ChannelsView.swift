@@ -61,10 +61,11 @@ struct ChannelForm: Equatable {
     var name = "", topic = "", active = true
     var tone = "", pointOfView = "", banned = ""
     var brandName = "", logo = "", accent = "#FF4D4D", accent2 = "#FFC24D"
+    var alsoPostTo: Set<Int> = []
 
     init() {}
     init(_ c: Channel) {
-        name = c.name; topic = c.topic; active = c.active
+        name = c.name; topic = c.topic; active = c.active; alsoPostTo = Set(c.alsoPostTo)
         tone = c.persona["tone"]?.stringValue ?? ""
         pointOfView = c.persona["point_of_view"]?.stringValue ?? ""
         banned = (c.persona["banned_words"]?.arrayValue ?? []).compactMap(\.stringValue).joined(separator: ", ")
@@ -119,6 +120,19 @@ struct ChannelEditor: View {
                     Text("Paused channels do not make or post videos.")
                 }
             }
+            Section {
+                ForEach(model.accounts) { a in
+                    if a.id == channel.accountId {
+                        LabeledContent(accountLabel(a)) { Text("Main account").foregroundStyle(.secondary) }
+                    } else {
+                        Toggle(accountLabel(a), isOn: Binding(
+                            get: { form.alsoPostTo.contains(a.id) },
+                            set: { on in if on { form.alsoPostTo.insert(a.id) } else { form.alsoPostTo.remove(a.id) } }))
+                    }
+                }
+            } header: { Text("Posts go to") } footer: {
+                FormNote("Every approved video gets a post on each account ticked here, in that account's own schedule.")
+            }
             Section("Persona") {
                 TextField("Tone", text: $form.tone, prompt: Text("Curious, warm, a little playful"), axis: .vertical)
                 TextField("Point of view", text: $form.pointOfView, prompt: Text("A friend who loves asking why"), axis: .vertical)
@@ -161,10 +175,16 @@ struct ChannelEditor: View {
             do {
                 _ = try await client.patchChannel(channel.id, [
                     "name": .string(f.name), "topic": .string(f.topic), "active": .bool(f.active),
-                    "persona": f.persona(over: channel.persona), "brand": f.brand(over: channel.brand)])
+                    "persona": f.persona(over: channel.persona), "brand": f.brand(over: channel.brand),
+                    "also_post_to": .array(f.alsoPostTo.sorted().map { .number(Double($0)) })])
                 await model.reloadEntities()
             } catch { model.lastError = error.localizedDescription }
         }
+    }
+
+    private func accountLabel(_ a: Account) -> String {
+        let platform = model.platforms.first { $0.id == a.platformId }?.name ?? "Account"
+        return "\(platform): \(a.handle.hasPrefix("@") || a.handle.contains(" ") ? a.handle : "@" + a.handle)"
     }
 
     private func loadLanguage() async {

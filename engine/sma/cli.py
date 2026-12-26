@@ -6,6 +6,7 @@ import logging
 import os
 import re
 import sys
+from pathlib import Path
 
 import httpx
 
@@ -91,7 +92,20 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--channel", type=int)
     k = sub.add_parser("keys", help="carry keys to another Mac through the repo's keys/ folder (ignored by git)")
     k.add_argument("action", choices=["export", "import"])
+    y = sub.add_parser("youtube-channel", help="fill in a YouTube channel's About text, keywords and banner")
+    y.add_argument("account", type=int, help="the app's account id of the channel")
+    y.add_argument("--about", type=Path, required=True, help="a text file with the channel description")
+    y.add_argument("--keywords", default="", help="comma-separated search keywords")
+    y.add_argument("--language", help="the channel's language, such as en")
+    y.add_argument("--banner", type=Path, help="a 2048x1152 PNG or JPEG, at most 6 MB")
     a = p.parse_args(argv)
+    if a.cmd == "youtube-channel":
+        from .publish.youtube import YouTubeAdapter
+        cid = asyncio.run(YouTubeAdapter().set_branding(
+            a.account, description=a.about.read_text().strip(), language=a.language, banner=a.banner,
+            keywords=[w.strip() for w in a.keywords.split(",") if w.strip()]))
+        print(f"updated https://www.youtube.com/channel/{cid}")
+        return 0
     if a.cmd == "keys":
         from . import keys
         names = keys.export_keys() if a.action == "export" else keys.import_keys()

@@ -229,6 +229,11 @@ def mount_post_routes(app: FastAPI, state, A) -> None:
         return changed(pid)
 
 
+def open_command(browser: str, url: str) -> list[str]:
+    """The command that opens a sign-in page: in the chosen browser (where the person is signed in), or the default one."""
+    return ["/usr/bin/open", *(["-a", browser] if browser else []), url]
+
+
 def mount_connection_routes(app: FastAPI, state, A) -> None:
     """Sign an account in to its platform. Tokens stay in the Keychain; these routes only say whether one exists."""
     import asyncio as _asyncio
@@ -247,8 +252,11 @@ def mount_connection_routes(app: FastAPI, state, A) -> None:
         return r
 
     async def open_in_browser(url: str) -> None:
-        p = await _asyncio.create_subprocess_exec("/usr/bin/open", url)
-        await p.wait()
+        browser = state.store.resolve().values.publishing.sign_in_browser
+        p = await _asyncio.create_subprocess_exec(*open_command(browser, url))
+        if await p.wait() and browser:  # that browser is not installed: fall back to the default one
+            p = await _asyncio.create_subprocess_exec(*open_command("", url))
+            await p.wait()
 
     @app.get("/accounts/{aid}/connection", dependencies=A)
     async def connection(aid: int):
