@@ -35,6 +35,8 @@ class Cadence(_G):
     timezone: str = "America/New_York"
     min_gap_minutes: int = Field(180, ge=0)
     max_per_day: int = Field(3, ge=0)
+    auto_produce: bool = True  # start a new video whenever fewer than `lead_days` of videos are made or waiting
+    lead_days: int = Field(2, ge=1, le=7)
 
 
 class Budget(_G):

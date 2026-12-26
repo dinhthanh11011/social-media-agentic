@@ -49,6 +49,8 @@ class EngineState:
         from ..publish.quota import QuotaBook
         adapters = {"folder": FolderAdapter(), "youtube": YouTubeAdapter(quota=QuotaBook(conn, store)), "tiktok": TikTokAdapter()}
         state.extra["publisher"] = PublishService(conn, bus, store, adapters)
+        from ..publish.producer import ProducerService
+        state.extra["producer"] = ProducerService(conn, bus, store, runner)
         state.extra["metrics"] = MetricsService(conn, bus, store, adapters)
         from ..insights.drafter import ClaudeDrafter
         from ..insights.engage import EngageService
