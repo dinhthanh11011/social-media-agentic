@@ -90,3 +90,20 @@ def test_ready_content_gets_one_post_in_the_next_slot(conn):
     assert rows[0]["caption"] == "Body\nMusic: M" and rows[0]["ai_label"] == 1 and rows[0]["status"] == "scheduled"
     assert {r["status"] for r in conn.execute("select status from content where id in (?,?)", (ready, ready2))} == {"scheduled"}
     assert conn.execute("select status from content where id=?", (rejected,)).fetchone()["status"] == "rejected"
+
+
+def test_fall_back_night_counts_real_minutes():
+    # 2027-11-07: New York goes from 02:00 EDT back to 01:00 EST. 00:50 EDT is 04:50 UTC, 01:20 EST is 06:20 UTC.
+    c = cad(posting_windows=["01:00-03:00"], min_gap_minutes=60)
+    taken = [datetime(2027, 11, 7, 4, 50, tzinfo=timezone.utc)]
+    now = datetime(2027, 11, 7, 6, 20, tzinfo=timezone.utc)
+    s = next_slot(c, taken, now).astimezone(timezone.utc)
+    assert s == now  # never in the past, and 90 real minutes from the taken slot is enough
+
+
+def test_gap_across_the_spring_change_counts_real_minutes():
+    # 01:50 EST (06:50 UTC) and 03:10 EDT (07:10 UTC) are 20 minutes apart, not 80.
+    c = cad(posting_windows=["00:00-05:00"], min_gap_minutes=60)
+    taken = [datetime(2027, 3, 14, 6, 50, tzinfo=timezone.utc)]
+    s = next_slot(c, taken, datetime(2027, 3, 14, 6, 55, tzinfo=timezone.utc)).astimezone(timezone.utc)
+    assert s == datetime(2027, 3, 14, 7, 50, tzinfo=timezone.utc)

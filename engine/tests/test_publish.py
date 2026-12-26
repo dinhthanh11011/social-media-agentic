@@ -167,3 +167,39 @@ async def test_service_passes_the_channel_settings_to_the_adapter(world):
 
     await PublishService(conn, EventBus(conn), store, {"fake": Spy()}).tick(NOW)
     assert seen == [{"youtube_privacy": "unlisted", "tiktok_privacy": "SELF_ONLY", "tiktok_mode": "inbox"}]
+
+
+async def test_a_paused_channel_does_not_stop_the_others(world):
+    conn, cid, pid = world
+    a = conn.execute("select account_id from post where id=?", (pid,)).fetchone()["account_id"]
+    ch2 = conn.execute("insert into channel(account_id, name) values (?, 'Paused')", (a,)).lastrowid
+    conn.execute("insert into content(channel_id, title, status, videos_json) values (?, 'x', 'ready', '{}')", (ch2,))
+    store = ConfigStore(conn)
+    store.set("channel", ch2, "cadence.videos", 0)
+    f = FakeAdapter()
+    await PublishService(conn, EventBus(conn), store, {"fake": f}).tick(NOW)
+    assert f.calls == [pid] and post(conn, pid)["status"] == "published"
+
+
+async def test_retry_later_without_any_slot_asks_a_person(world):
+    conn, cid, pid = world
+    ch = conn.execute("select channel_id from content where id=?", (cid,)).fetchone()["channel_id"]
+    store = ConfigStore(conn)
+    store.set("channel", ch, "cadence.videos", 0)
+    f = FakeAdapter(fail=RetryLater(NOW + timedelta(hours=1), "limit"))
+    await PublishService(conn, EventBus(conn), store, {"fake": f}).tick(NOW)
+    assert post(conn, pid)["status"] == "needs_human"
+
+
+async def test_the_licence_credits_reach_the_adapter(world):
+    conn, cid, pid = world
+    f = FakeAdapter()
+    seen = []
+    orig = f.publish
+
+    async def spy(p, files):
+        seen.append(p)
+        return await orig(p, files)
+    f.publish = spy
+    await service(conn, f).tick(NOW)
+    assert seen[0].credits == ["Music: M"]

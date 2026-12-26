@@ -8,7 +8,7 @@ import pytest
 
 from sma import secrets
 from sma.publish import tiktok
-from sma.publish.base import LoginExpired, Post
+from sma.publish.base import LoginExpired, NeedsHuman, Post
 from sma.workflow.errors import RetryLater
 
 API = "https://open.tiktokapis.com"
@@ -166,3 +166,40 @@ async def test_the_channel_setting_picks_the_way(connected, tmp_path):
     t = TikTok()
     await adapter(t, tmp_path).publish(post(options={"tiktok_mode": "direct"}), {"9x16": clip(tmp_path, 3 * MB)})
     assert t.init[0] == "/v2/post/publish/video/init/"
+
+
+async def test_upload_error_after_init_asks_a_person(connected, tmp_path):
+    class Broken(TikTok):
+        def __call__(self, req):
+            if str(req.url) == UPLOAD:
+                raise httpx.ReadError("the answer was lost")
+            return super().__call__(req)
+    with pytest.raises(NeedsHuman, match="may already be online"):
+        await adapter(Broken(), tmp_path, mode="direct").publish(post(), {"9x16": clip(tmp_path, 3 * MB)})
+
+
+async def test_long_caption_keeps_its_credits(connected, tmp_path):
+    t = TikTok()
+    p = post(caption="x" * 3000 + "\nMusic: M", credits=["Music: M"])
+    await adapter(t, tmp_path, mode="direct").publish(p, {"9x16": clip(tmp_path, 3 * MB)})
+    title = t.init[1]["post_info"]["title"]
+    assert len(title) <= 2200 and "Music: M" in title and title.endswith("#ice")
+
+
+async def test_two_refreshes_at_once_use_the_refresh_token_once(connected, tmp_path):
+    import asyncio
+    secrets.set_account_token(9, json.dumps({"refresh_token": "r1", "access_token": "old", "expires_at": 0}))
+    used = []
+
+    async def handler(req):
+        form = dict(x.split("=", 1) for x in req.content.decode().split("&"))
+        used.append(form["refresh_token"])
+        await asyncio.sleep(0.02)
+        if form["refresh_token"] != f"r{len(used)}":  # TikTok rotates: each refresh token works once
+            return httpx.Response(400, json={"error": "invalid_grant"})
+        n = len(used) + 1
+        return httpx.Response(200, json={"access_token": f"a{n}", "expires_in": 7200, "refresh_token": f"r{n}",
+                                         "refresh_expires_in": 15552000, "open_id": "o"})
+    a = tiktok.TikTokAdapter(transport=httpx.MockTransport(handler), folder_root=tmp_path)
+    one, two = await asyncio.gather(a.check(9), a.check(9))
+    assert one.ok and two.ok and used == ["r1"]

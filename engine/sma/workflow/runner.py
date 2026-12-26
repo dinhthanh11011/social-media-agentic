@@ -101,6 +101,10 @@ class Runner:
         self._set_run(run_id, status="cancelled", error=error, finished_at=now_iso())
 
     async def rerun_from(self, run_id: int, step_id: str, auto: dict | None = None) -> None:
+        c = self.conn.execute("select status from content where run_id=? and status in ('scheduled','publishing','published')",
+                              (run_id,)).fetchone()
+        if c:  # its posts would go out with a video nobody reviewed
+            raise InvalidTransition(f"this video is {c['status']}: cancel its posts in the calendar before making it again")
         channel_id = self.conn.execute("select channel_id from run where id=?", (run_id,)).fetchone()["channel_id"]
         cfg = self.store.resolve(channel_id=channel_id).values
         if not budget.check(self.conn, cfg, channel_id, self.store.resolve().values):

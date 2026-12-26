@@ -26,7 +26,12 @@ class PublishService:
         due = self.conn.execute("select id from post where status='scheduled' and scheduled_at<=? order by scheduled_at",
                                 (now.astimezone(timezone.utc).isoformat(),)).fetchall()
         for r in due:
-            await self._one(r["id"], now)
+            try:
+                await self._one(r["id"], now)
+            except Exception as e:  # noqa: BLE001 - one broken post must not hold back the others
+                log.exception("post %s", r["id"])
+                self.conn.execute("update post set status='needs_human', error=? where id=? and status='publishing'",
+                                  (f"{type(e).__name__}: {e}"[:1000], r["id"]))
 
     def _options(self, channel_id: int) -> dict:
         pub = self.store.resolve(channel_id=channel_id).values.publishing
@@ -44,7 +49,8 @@ class PublishService:
                                     "where id=? and status='scheduled'", (pid,)).rowcount
         if not claimed:
             return  # someone else has it
-        p = self.conn.execute("select p.*, c.title, c.hashtags_json, c.videos_json, c.youtube_description, c.channel_id "
+        p = self.conn.execute("select p.*, c.title, c.hashtags_json, c.videos_json, c.youtube_description, c.channel_id, "
+                              "c.credits_json "
                               "from post p join content c on c.id=p.content_id where p.id=?", (pid,)).fetchone()
         adapter = self.adapters.get(p["adapter"])
         try:
@@ -61,14 +67,18 @@ class PublishService:
                         caption=p["caption"], hashtags=json.loads(p["hashtags_json"] or "[]"),
                         youtube_description=p["youtube_description"] or "", format=fmt, ai_label=True,
                         scheduled_at=datetime.fromisoformat(p["scheduled_at"]) if p["scheduled_at"] else None,
-                        options=self._options(p["channel_id"]))
+                        options=self._options(p["channel_id"]), credits=json.loads(p["credits_json"] or "[]"))
             res = await adapter.publish(post, files)
         except RetryLater as e:
             cfg = self.store.resolve(channel_id=p["channel_id"]).values
             taken = [datetime.fromisoformat(r["scheduled_at"]) for r in self.conn.execute(
                 "select scheduled_at from post where account_id=? and id<>? and scheduled_at is not null "
-                "and status in ('scheduled','publishing','published')", (p["account_id"], pid))]
-            at = next_slot(cfg.cadence, taken, max(e.retry_at, now))
+                "and status in ('scheduled','publishing','published','needs_human')", (p["account_id"], pid))]
+            try:
+                at = next_slot(cfg.cadence, taken, max(e.retry_at, now))
+            except ValueError as no_slot:
+                self._set(pid, status="needs_human", error=f"{e.reason}; and {no_slot}")
+                return
             self._set(pid, status="scheduled", scheduled_at=at.astimezone(timezone.utc).isoformat(), error=e.reason)
             return
         except NeedsHuman as e:

@@ -181,3 +181,46 @@ def test_the_downloaded_client_file_works_as_it_is():
     secrets.set_secret("youtube_client", json.dumps({"installed": {"client_id": "cid", "client_secret": "s",
                                                                    "redirect_uris": ["http://localhost"]}}))
     assert youtube.client()["client_id"] == "cid"
+
+
+class LostAnswer(Google):
+    """Every byte arrives, but the answer to the last chunk is lost, and so are the first `lost` status queries."""
+
+    def __init__(self, lost: int):
+        super().__init__()
+        self.lost, self.queries, self.done = lost, 0, False
+
+    def __call__(self, req):
+        if req.method == "PUT" and str(req.url) == SESSION:
+            rng = req.headers.get("Content-Range", "")
+            if rng.startswith("bytes */"):
+                self.queries += 1
+                if self.queries <= self.lost:
+                    raise httpx.ConnectError("no network")
+                if self.done:
+                    return httpx.Response(200, json={"id": "vid123"})
+            else:
+                res = super().__call__(req)
+                if res.status_code == 201:
+                    self.done = True
+                    raise httpx.ReadError("the answer was lost")
+                return res
+        return super().__call__(req)
+
+
+async def test_status_query_is_retried_too(connected, clip):
+    g = LostAnswer(lost=2)
+    res = await adapter(g).publish(post(), {"9x16": clip})
+    assert res.id == "vid123" and g.queries == 3
+
+
+async def test_a_lost_upload_asks_a_person_not_a_retry(connected, clip):
+    with pytest.raises(NeedsHuman, match="may already be online"):
+        await adapter(LostAnswer(lost=99)).publish(post(), {"9x16": clip})
+
+
+async def test_long_description_keeps_its_credits(connected, clip):
+    g = Google()
+    await adapter(g).publish(post(youtube_description="y" * 6000 + "\n\nMusic: M", credits=["Music: M"]), {"9x16": clip})
+    d = g.metadata["snippet"]["description"]
+    assert len(d) <= 5000 and "Music: M" in d and d.endswith("#ice #science")

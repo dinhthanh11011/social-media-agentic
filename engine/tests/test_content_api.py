@@ -167,3 +167,81 @@ async def test_connect_an_account(client, state, monkeypatch):
     t = state.conn.execute("insert into platform(key, name) values ('instagram','Instagram')").lastrowid
     b = state.conn.execute("insert into account(platform_id, handle) values (?, 'x')", (t,)).lastrowid
     assert (await client.post(f"/accounts/{b}/connection")).status_code == 422
+
+
+SLOW = """name: slow
+steps:
+  - {id: script, type: demo.sleep, params: {seconds: 30, ticks: 30}}
+"""
+
+
+def scheduled(state, status="ready"):
+    from datetime import datetime, timezone
+    from sma.publish.calendar import schedule_ready
+    cid = content(state.conn, channel(state.conn), status=status)
+    schedule_ready(state.conn, state.store, datetime.now(timezone.utc))
+    pid = state.conn.execute("select id from post where content_id=?", (cid,)).fetchone()["id"]
+    return cid, pid
+
+
+async def test_reject_a_scheduled_video_cancels_its_post(client, state):
+    cid, pid = scheduled(state)
+    r = await client.post(f"/content/{cid}/reject", json={"reason": "wrong fact"})
+    assert r.status_code == 200 and r.json()["status"] == "rejected"
+    assert state.conn.execute("select status from post where id=?", (pid,)).fetchone()["status"] == "cancelled"
+
+
+async def test_cancel_a_post_and_bring_it_back(client, state):
+    from datetime import datetime, timezone
+    from sma.publish.calendar import schedule_ready
+    cid, pid = scheduled(state)
+    r = await client.post(f"/posts/{pid}/cancel")
+    assert r.status_code == 200 and r.json()["status"] == "cancelled"
+    assert (await client.get(f"/content/{cid}")).json()["status"] == "rejected"
+    state.conn.execute("update post set status='published' where id=?", (pid,))
+    assert (await client.post(f"/posts/{pid}/cancel")).status_code == 409  # what is out cannot be taken back
+    state.conn.execute("update post set status='cancelled' where id=?", (pid,))
+    state.conn.execute("update content set status='ready' where id=?", (cid,))  # made again and approved again
+    assert schedule_ready(state.conn, state.store, datetime.now(timezone.utc)) == 1
+    assert state.conn.execute("select status from post where id=?", (pid,)).fetchone()["status"] == "scheduled"
+    assert (await client.get(f"/content/{cid}")).json()["status"] == "scheduled"
+
+
+async def test_a_scheduled_or_published_video_cannot_be_run_again(client, state):
+    from sma.workflow.runner import InvalidTransition
+    state.workflows.save(REVIEWED, set(steps.registry()))
+    rid = await state.runner.start("reviewed", None)
+    await wait_step(state.conn, rid, "caption_post", "waiting_approval")
+    cid = content(state.conn, channel(state.conn), rid, status="scheduled")
+    for st in ("scheduled", "publishing", "published"):
+        state.conn.execute("update content set status=? where id=?", (st, cid))
+        with pytest.raises(InvalidTransition, match="cancel"):
+            await state.runner.rerun_from(rid, "script")
+        assert (await client.post(f"/runs/{rid}/steps/script/rerun")).status_code == 409
+
+
+async def test_redo_cannot_race_the_calendar(client, state, monkeypatch):
+    from datetime import datetime, timezone
+    from sma.publish.calendar import schedule_ready
+    cid = content(state.conn, channel(state.conn), run_id=None, status="ready")
+    state.conn.execute("update content set run_id=(select max(id) from run) where id=?", (cid,))
+    state.workflows.save(REVIEWED, set(steps.registry()))
+    rid = await state.runner.start("reviewed", None)
+    state.conn.execute("update content set run_id=? where id=?", (rid, cid))
+
+    async def slow_redo(run_id, step_id, note):
+        await asyncio.sleep(0)
+        schedule_ready(state.conn, state.store, datetime.now(timezone.utc))  # the tick runs while redo waits
+    monkeypatch.setattr(state.runner, "redo", slow_redo)
+    r = await client.post(f"/content/{cid}/redo", json={"from": "script", "note": "again"})
+    assert r.status_code == 200 and r.json()["status"] == "draft"
+    assert state.conn.execute("select count(*) n from post where content_id=?", (cid,)).fetchone()["n"] == 0
+
+
+async def test_reject_during_a_run_stops_the_run(client, state):
+    state.workflows.save(SLOW, set(steps.registry()))
+    rid = await state.runner.start("slow", None)
+    await wait_step(state.conn, rid, "script", "running")
+    cid = content(state.conn, channel(state.conn), rid, status="draft")
+    assert (await client.post(f"/content/{cid}/reject", json={"reason": "no"})).status_code == 200
+    assert state.conn.execute("select status from run where id=?", (rid,)).fetchone()["status"] == "cancelled"

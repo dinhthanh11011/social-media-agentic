@@ -105,11 +105,20 @@ def mount_content_routes(app: FastAPI, state, A) -> None:
     @app.post("/content/{cid}/reject", dependencies=A)
     async def reject(cid: int, b: ReasonIn | None = None):
         r = get(cid)
-        if r["status"] not in ("needs_review", "ready", "draft"):
+        if r["status"] not in ("needs_review", "ready", "draft", "scheduled"):
             raise InvalidTransition(f"this video is {r['status']} and cannot be rejected")
         reason = (b.reason if b else "") or "rejected in review"
+        if r["status"] == "scheduled":
+            # Its posts are stopped first; one already on its way cannot be called back.
+            if conn.execute("select count(*) n from post where content_id=? and status='publishing'", (cid,)).fetchone()["n"]:
+                raise InvalidTransition("this video is being posted right now")
+            conn.execute("update post set status='cancelled', error=? where content_id=? and status in "
+                         "('scheduled','failed','needs_human')", (reason, cid))
         if step := gate_of(r):
             await state.runner.reject(r["run_id"], step, reason)
+        elif r["run_id"] and conn.execute("select 1 from run where id=? and status in ('queued','running','waiting_limit','waiting_approval')",
+                                          (r["run_id"],)).fetchone():
+            await state.runner.cancel(r["run_id"], error=f"rejected in review: {reason}")  # or it would finish it as ready
         conn.execute("update content set status='rejected', review_note=? where id=?", (reason, cid))
         return changed(cid)
 
@@ -120,8 +129,15 @@ def mount_content_routes(app: FastAPI, state, A) -> None:
             raise InvalidTransition("this video has no run to make it again")
         if r["status"] not in ("needs_review", "ready", "rejected", "draft"):
             raise InvalidTransition(f"this video is {r['status']}; it can no longer be made again")
-        await state.runner.redo(r["run_id"], b.from_, b.note)
-        conn.execute("update content set status='draft', review_note=? where id=?", (b.note, cid))
+        # Taken out of the calendar's reach before anything waits, so a tick cannot schedule it meanwhile.
+        if not conn.execute("update content set status='draft', review_note=? where id=? and status=?",
+                            (b.note, cid, r["status"])).rowcount:
+            raise InvalidTransition("this video changed in the meantime; look again")
+        try:
+            await state.runner.redo(r["run_id"], b.from_, b.note)
+        except Exception:
+            conn.execute("update content set status=? where id=? and status='draft'", (r["status"], cid))
+            raise
         return changed(cid)
 
 
@@ -182,6 +198,18 @@ def mount_post_routes(app: FastAPI, state, A) -> None:
                      (datetime.now(timezone.utc).isoformat(), pid))
         if svc := state.extra.get("publisher"):
             await svc.tick(datetime.now(timezone.utc))
+        return changed(pid)
+
+    @app.post("/posts/{pid}/cancel", dependencies=A)
+    async def cancel(pid: int):
+        p = get(pid)
+        if not conn.execute("update post set status='cancelled', error='cancelled by a person' where id=? and status in "
+                            "('scheduled','failed','needs_human')", (pid,)).rowcount:
+            raise InvalidTransition(f"this post is {p['status']} and cannot be cancelled")
+        if not conn.execute("select count(*) n from post where content_id=? and status not in ('cancelled','published')",
+                            (p["content_id"],)).fetchone()["n"]:
+            conn.execute("update content set status='rejected', review_note='its post was cancelled' "
+                         "where id=? and status='scheduled'", (p["content_id"],))
         return changed(pid)
 
     @app.post("/posts/{pid}/resolve", dependencies=A)

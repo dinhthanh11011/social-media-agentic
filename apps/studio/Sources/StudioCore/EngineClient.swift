@@ -178,6 +178,8 @@ public final class EngineClient: @unchecked Sendable {
         let _: EmptyBody = try await request("PATCH", "/posts/\(id)", body: Move(scheduled_at: EngineDate.string(date)))
     }
     public func postNow(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/now") }
+    /// Takes a post that has not gone out off the calendar.
+    public func cancelPost(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/cancel") }
     /// For a post that waits for a person: it is online (`published`), or it should be tried again.
     public func resolvePost(_ id: Int, published: Bool, url: String = "") async throws {
         let _: EmptyBody = try await request("POST", "/posts/\(id)/resolve", body: Resolve(published: published, url: url))

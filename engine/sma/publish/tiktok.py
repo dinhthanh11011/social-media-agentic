@@ -5,6 +5,7 @@ Two ways, both free:
   The API takes no caption on this path, so the caption also waits in a folder, ready to paste.
 - "direct" (scope video.publish): posted with its caption and TikTok's AI-generated label (`is_aigc`). Until TikTok audits
   the app, such posts are only visible to the account itself (SELF_ONLY)."""
+import asyncio
 import hashlib
 import json
 import secrets as _rand
@@ -17,7 +18,7 @@ import httpx
 
 from .. import secrets
 from ..workflow.errors import RetryLater
-from .base import AccountStatus, LoginExpired, NeedsHuman, Post, Published, tags
+from .base import AccountStatus, LoginExpired, MaybeOnline, NeedsHuman, Post, Published, fit, tags
 from .folder import FolderAdapter
 
 AUTH = "https://www.tiktok.com/v2/auth/authorize/"
@@ -74,6 +75,9 @@ def _token(d: dict) -> dict:
             "refresh_expires_at": time.time() + d.get("refresh_expires_in", 0), "open_id": d.get("open_id", "")}
 
 
+_LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
+
+
 class TikTokAdapter:
     key = "tiktok"
     formats = ["9x16"]
@@ -85,6 +89,11 @@ class TikTokAdapter:
         return httpx.AsyncClient(transport=self.transport, timeout=httpx.Timeout(120, connect=15))
 
     async def _access(self, http: httpx.AsyncClient, account_id: int) -> str:
+        # TikTok rotates the refresh token on every use: two refreshes at once would leave one with a dead token.
+        async with _LOCKS.setdefault((id(asyncio.get_running_loop()), account_id), asyncio.Lock()):
+            return await self._access_locked(http, account_id)
+
+    async def _access_locked(self, http: httpx.AsyncClient, account_id: int) -> str:
         raw = secrets.get_account_token(account_id)
         if not raw:
             raise NeedsHuman("this account is not connected to TikTok: sign in from Settings")
@@ -131,7 +140,7 @@ class TikTokAdapter:
         size = path.stat().st_size
         chunk, count = chunks(size)
         source = {"source": "FILE_UPLOAD", "video_size": size, "chunk_size": chunk, "total_chunk_count": count}
-        text = "\n".join([post.caption.rstrip(), tags(post.hashtags)]).strip()
+        text = fit(post.caption, [*post.credits, tags(post.hashtags)], 2200)
         mode = post.options.get("tiktok_mode", self.mode)
         async with self._http() as http:
             auth = {"Authorization": f"Bearer {await self._access(http, post.account_id)}",
@@ -140,7 +149,7 @@ class TikTokAdapter:
                 info = self._raise(await http.post(f"{API}/v2/post/publish/creator_info/query/", headers=auth))
                 allowed = info.get("privacy_level_options") or ["SELF_ONLY"]
                 wanted = post.options.get("tiktok_privacy", "SELF_ONLY")
-                body = {"post_info": {"title": text[:2200], "privacy_level": wanted if wanted in allowed else allowed[-1],
+                body = {"post_info": {"title": text, "privacy_level": wanted if wanted in allowed else allowed[-1],
                                       "disable_comment": False, "disable_duet": False, "disable_stitch": False,
                                       "brand_content_toggle": False, "brand_organic_toggle": False,
                                       "is_aigc": True},  # the AI label is always on
@@ -150,19 +159,29 @@ class TikTokAdapter:
                 body, url = {"source_info": source}, f"{API}/v2/post/publish/inbox/video/init/"
             data = self._raise(await http.post(url, headers=auth, json=body))
             upload, publish_id = data["upload_url"], data["publish_id"]
-            with path.open("rb") as f:
-                for i in range(count):
-                    start = i * chunk
-                    end = size - 1 if i == count - 1 else start + chunk - 1
-                    f.seek(start)
-                    part = f.read(end - start + 1)
-                    r = await http.put(upload, content=part, headers={"Content-Type": "video/mp4",
-                                                                       "Content-Range": f"bytes {start}-{end}/{size}"})
-                    if r.status_code not in (201, 206):
-                        raise RuntimeError(f"TikTok stopped the upload at byte {start} ({r.status_code}); try again")
+            try:
+                await self._send(http, upload, path, size, chunk, count)
+            except Exception as e:  # noqa: BLE001 - TikTok accepted the upload: trying again may post it twice
+                raise MaybeOnline(f"the upload to TikTok broke off ({type(e).__name__}: {e})"[:500]) from e
         if mode == "direct":
             return Published(id=publish_id, url="")
         # The inbox takes no caption: leave the text with the video for the person who finishes the post.
         note = Post(**{**post.__dict__, "caption": f"{INBOX_NOTE}\n\n{post.caption}"})
-        folder = await self.folder.publish(note, files)
+        try:
+            folder = await self.folder.publish(note, files)
+        except Exception as e:  # noqa: BLE001 - the video is already in the inbox
+            raise MaybeOnline(f"the video is in the TikTok inbox, but its text could not be written ({e})"[:500]) from e
         return Published(id=publish_id, url=folder.url)
+
+    @staticmethod
+    async def _send(http: httpx.AsyncClient, upload: str, path: Path, size: int, chunk: int, count: int) -> None:
+        with path.open("rb") as f:
+            for i in range(count):
+                start = i * chunk
+                end = size - 1 if i == count - 1 else start + chunk - 1
+                f.seek(start)
+                part = f.read(end - start + 1)
+                r = await http.put(upload, content=part, headers={"Content-Type": "video/mp4",
+                                                                   "Content-Range": f"bytes {start}-{end}/{size}"})
+                if r.status_code not in (201, 206):
+                    raise RuntimeError(f"TikTok stopped the upload at byte {start} ({r.status_code})")

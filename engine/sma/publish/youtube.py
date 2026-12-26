@@ -17,7 +17,7 @@ import httpx
 
 from .. import secrets
 from ..workflow.errors import RetryLater
-from .base import AccountStatus, LoginExpired, NeedsHuman, Post, Published, tags
+from .base import AccountStatus, LoginExpired, MaybeOnline, NeedsHuman, Post, Published, fit, tags
 
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
@@ -99,8 +99,8 @@ class YouTubeAdapter:
             return AccountStatus(ok=False, message=str(e))
 
     def _metadata(self, post: Post) -> dict:
-        desc = "\n\n".join(x for x in [post.youtube_description or post.caption, tags(post.hashtags)] if x)
-        return {"snippet": {"title": post.title[:100], "description": desc[:5000], "categoryId": "27",
+        desc = fit(post.youtube_description or post.caption, [*post.credits, tags(post.hashtags)], 5000)
+        return {"snippet": {"title": post.title[:100], "description": desc, "categoryId": "27",
                             "tags": [h.lstrip("#") for h in post.hashtags][:30]},
                 "status": {"privacyStatus": post.options.get("youtube_privacy", self.privacy), "selfDeclaredMadeForKids": False,
                            "containsSyntheticMedia": True}}  # the AI label is always on
@@ -115,42 +115,54 @@ class YouTubeAdapter:
                                 json=self._metadata(post))
             self._raise(r)
             session = r.headers["Location"]
-            done, tries = 0, 0
-            with path.open("rb") as f:
-                while True:
-                    try:
-                        f.seek(done)
-                        part = f.read(self.chunk)
-                        last = done + len(part) - 1
-                        r = await http.put(session, content=part,
-                                           headers=auth | {"Content-Range": f"bytes {done}-{last}/{total}"})
-                        if r.status_code in RETRY:
-                            raise httpx.TransportError(f"Google answered {r.status_code}")
-                    except httpx.TransportError:
-                        tries += 1
-                        if tries > 6:
-                            raise RuntimeError("the upload kept breaking off; it will not be retried on its own") from None
-                        await asyncio.sleep(self.backoff * 2 ** (tries - 1))
-                        q = await http.put(session, headers=auth | {"Content-Range": f"bytes */{total}"})
-                        if q.status_code in (200, 201):
-                            r = q
-                        elif q.status_code == 308:
-                            rng = q.headers.get("Range")
-                            done = int(rng.split("-")[1]) + 1 if rng else 0
-                            continue
-                        else:
-                            self._raise(q)
-                    if r.status_code in (200, 201):
-                        vid = r.json()["id"]
-                        short = post.format == "9x16"
-                        return Published(id=vid, url=f"https://www.youtube.com/shorts/{vid}" if short
-                                         else f"https://www.youtube.com/watch?v={vid}")
-                    if r.status_code == 308:
-                        rng = r.headers.get("Range")
-                        done = int(rng.split("-")[1]) + 1 if rng else 0
+            try:
+                return await self._send(http, auth, session, path, total, post.format)
+            except (RetryLater, NeedsHuman):
+                raise
+            except Exception as e:  # noqa: BLE001 - Google holds part or all of the video: a new upload may make two
+                raise MaybeOnline(f"the upload to YouTube broke off ({type(e).__name__}: {e})"[:500]) from e
+
+    async def _status(self, http: httpx.AsyncClient, auth: dict, session: str, total: int) -> httpx.Response:
+        """Ask Google how much of the upload it holds; the question is retried like the chunks are."""
+        for tries in range(1, 8):
+            try:
+                q = await http.put(session, headers=auth | {"Content-Range": f"bytes */{total}"})
+                if q.status_code not in RETRY:
+                    return q
+            except httpx.TransportError:
+                pass
+            await asyncio.sleep(self.backoff * 2 ** (tries - 1))
+        raise RuntimeError("Google did not say how much of the upload it holds")
+
+    async def _send(self, http: httpx.AsyncClient, auth: dict, session: str, path: Path, total: int, fmt: str) -> Published:
+        done, tries = 0, 0
+        with path.open("rb") as f:
+            while True:
+                try:
+                    f.seek(done)
+                    part = f.read(self.chunk)
+                    last = done + len(part) - 1
+                    r = await http.put(session, content=part, headers=auth | {"Content-Range": f"bytes {done}-{last}/{total}"})
+                    if r.status_code in RETRY:
+                        raise httpx.TransportError(f"Google answered {r.status_code}")
+                except httpx.TransportError:
+                    tries += 1
+                    if tries > 6:
+                        raise RuntimeError("the upload kept breaking off") from None
+                    await asyncio.sleep(self.backoff * 2 ** (tries - 1))
+                    r = await self._status(http, auth, session, total)
+                if r.status_code in (200, 201):
+                    vid = r.json()["id"]
+                    return Published(id=vid, url=f"https://www.youtube.com/shorts/{vid}" if fmt == "9x16"
+                                     else f"https://www.youtube.com/watch?v={vid}")
+                if r.status_code == 308:
+                    rng = r.headers.get("Range")
+                    new = int(rng.split("-")[1]) + 1 if rng else 0
+                    if new > done:
                         tries = 0
-                        continue
-                    self._raise(r)
+                    done = new
+                    continue
+                self._raise(r)
 
     @staticmethod
     def _raise(r: httpx.Response) -> None:

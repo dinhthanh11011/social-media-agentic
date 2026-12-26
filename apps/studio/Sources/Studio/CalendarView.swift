@@ -157,6 +157,11 @@ private struct PostCard: View {
             if post.status == .scheduled || post.status == .failed {
                 Button("Post now") { model.act { try await $0.postNow(post.id); await model.reloadPosts(around: .now) } }
             }
+            if [.scheduled, .failed, .needsHuman].contains(post.status) {
+                Button("Cancel post", role: .destructive) {
+                    model.act { try await $0.cancelPost(post.id); await model.reloadPosts(around: .now) }
+                }
+            }
             if let u = post.folderURL { Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([u]) } }
             Button("Open in Review") { model.page = .review; model.selectedContent = post.contentId }
         }
