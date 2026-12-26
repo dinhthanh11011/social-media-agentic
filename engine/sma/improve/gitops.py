@@ -11,6 +11,7 @@ BOT = ["-c", "user.name=Social Agentic", "-c", "user.email=agent@socialagentic.l
 
 def forbidden(paths: list[str]) -> list[str]:
     def bad(p: str) -> bool:
+        p = p.lower()  # APFS ignores case: Scripts/Engine-Boot.sh is the same file
         name = p.rsplit("/", 1)[-1]
         return any(p.startswith(f) for f in FORBIDDEN if f.endswith("/") or "/" in f) or name.startswith(".env") \
             or name.endswith(".token")
@@ -62,15 +63,27 @@ class Repo:
         return True
 
     async def changed(self, base: str, branch: str) -> list[str]:
-        out = await self.git("diff", "--name-only", f"{base}...{branch}")
+        out = await self.git("diff", "--name-only", "--no-renames", f"{base}...{branch}")  # a rename lists both sides
         return [x for x in out.splitlines() if x]
 
     async def diff(self, base: str, branch: str) -> str:
         d = await self.git("diff", f"{base}...{branch}")
         return d if len(d) <= MAX_DIFF else d[:MAX_DIFF] + "\n… (cut: the diff is longer)"
 
+    async def merges_cleanly(self, branch: str, onto: str = "main") -> bool:
+        """A trial merge in memory: the work tree and the index are not touched."""
+        p = await asyncio.create_subprocess_exec("git", "-C", str(self.root), "merge-tree", "--write-tree", "--quiet", onto, branch,
+                                                 stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        return await p.wait() == 0
+
     async def merge(self, branch: str, message: str) -> str:
-        await self.git("merge", "--no-ff", "-m", message, branch)
+        base = await self.head()
+        try:
+            await self.git("merge", "--no-ff", "-m", message, branch)
+        except GitError:
+            await self.git("merge", "--abort", check=False)
+            await self.git("reset", "-q", "--hard", base, check=False)
+            raise
         return await self.head()
 
     async def reset_hard(self, commit: str) -> None:

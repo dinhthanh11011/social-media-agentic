@@ -17,16 +17,19 @@ def searcher(conn, store):
                        title="R&D scout")
 
 
-class ScoutService:
+class ScoutService(state.Background):
     def __init__(self, conn, bus, store, searcher):
         self.conn, self.bus, self.store, self.searcher = conn, bus, store, searcher
 
     async def tick(self, now: datetime) -> None:
         every = EVERY.get(self.store.resolve().values.self_improve.rnd_schedule)
         last = state.get(self.conn, "rnd:last")
-        if every is None or (last and now - datetime.fromisoformat(last) < every):
+        if self.busy or every is None or (last and now - datetime.fromisoformat(last) < every):
             return
         state.put(self.conn, "rnd:last", now.astimezone(timezone.utc).isoformat())  # a failure waits for the next turn
+        self.start(self._safe(now))  # web searches take minutes: the scheduler goes on meanwhile
+
+    async def _safe(self, now: datetime) -> None:
         try:
             await self.run(now)
         except Exception:  # noqa: BLE001 - the scout must never hold back the scheduler

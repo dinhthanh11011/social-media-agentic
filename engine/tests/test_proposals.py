@@ -56,3 +56,15 @@ def test_reject_and_wrong_state_raise(conn, ch):
         pr.apply_soft(conn, store, pid)
     with pytest.raises(ValueError):
         pr.reject(conn, pid)
+
+
+def test_a_change_that_no_longer_fits_applies_nothing(conn, ch):
+    store = ConfigStore(conn)
+    pid = pr.soft(conn, ch, "t", "s", [{"key": "video.music", "value": False, "reason": "r"}], "new lesson")
+    conn.execute("update proposal set payload_json=? where id=?", (json.dumps(
+        {"changes": [{"key": "video.music", "value": False}, {"key": "video.max_seconds", "value": 2}], "playbook": "new lesson"}), pid))
+    with pytest.raises(ValueError, match="max_seconds"):
+        pr.apply_soft(conn, store, pid)
+    assert store.resolve(channel_id=ch).values.video.music is True
+    assert conn.execute("select playbook_md from channel where id=?", (ch,)).fetchone()[0] == "old lesson"
+    assert conn.execute("select status from proposal where id=?", (pid,)).fetchone()[0] == "pending"

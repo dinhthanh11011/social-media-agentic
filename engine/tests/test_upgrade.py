@@ -125,3 +125,62 @@ async def test_watch_marks_rolled_back_and_confirms_applied(conn, repo, ready, t
     await w2.tick(None)
     r = conn.execute("select status, applied_at from proposal where id=?", (ready,)).fetchone()
     assert r["status"] == "applied" and r["applied_at"] and not (tmp_path / "upgrade.json").exists()
+
+
+@pytest.fixture(autouse=True)
+def booted(monkeypatch):
+    monkeypatch.setenv("SMA_BOOT", "1")  # the engine runs through engine-boot.sh
+
+
+async def test_a_conflicting_branch_is_refused_and_git_is_untouched(conn, repo, ready, tmp_path):
+    (repo.root / "engine" / "a.py").write_text("x = 99\n")  # main moved on and edits the same line
+    git(repo.root, "commit", "-qam", "main moves")
+    head = git(repo.root, "rev-parse", "HEAD")
+    with pytest.raises(upgrade.NotReady, match="conflict"):
+        await upgrade.apply(conn, EventBus(conn), repo, tmp_path, ready, exit=lambda c: None)
+    assert git(repo.root, "rev-parse", "HEAD") == head and await repo.clean()
+    assert not (repo.root / ".git" / "MERGE_HEAD").exists() and not (tmp_path / "upgrade.json").exists()
+
+
+async def test_renaming_the_boot_script_is_caught(conn, repo, ready, tmp_path):
+    (repo.root / "scripts").mkdir()
+    (repo.root / "scripts" / "engine-boot.sh").write_text("#!/bin/bash\n")
+    git(repo.root, "add", "-A")
+    git(repo.root, "commit", "-qm", "boot")
+    git(repo.root, "checkout", "-q", "proposal/1")
+    git(repo.root, "merge", "-q", "main")
+    git(repo.root, "mv", "scripts/engine-boot.sh", "scripts/boot2.sh")
+    git(repo.root, "commit", "-qm", "rename")
+    git(repo.root, "checkout", "-q", "main")
+    with pytest.raises(upgrade.NotReady, match="engine-boot.sh"):
+        await upgrade.apply(conn, EventBus(conn), repo, tmp_path, ready, exit=lambda c: None)
+
+
+def test_forbidden_ignores_case():
+    from sma.improve.gitops import forbidden
+    assert forbidden(["Scripts/Engine-Boot.sh", "engine/sma/Migrations/0009.sql"]) == ["Scripts/Engine-Boot.sh",
+                                                                                     "engine/sma/Migrations/0009.sql"]
+
+
+async def test_apply_refuses_while_another_apply_or_a_build_is_going(conn, repo, ready, tmp_path):
+    (tmp_path / "upgrade.json").write_text("{}")
+    with pytest.raises(upgrade.Busy, match="restart"):
+        await upgrade.apply(conn, EventBus(conn), repo, tmp_path, ready, exit=lambda c: None)
+    (tmp_path / "upgrade.json").unlink()
+    with pytest.raises(upgrade.Busy, match="built"):
+        await upgrade.apply(conn, EventBus(conn), repo, tmp_path, ready, exit=lambda c: None, building=True)
+
+
+async def test_apply_needs_the_boot_wrapper(conn, repo, ready, tmp_path, monkeypatch):
+    monkeypatch.delenv("SMA_BOOT")
+    with pytest.raises(upgrade.NotReady, match="install"):
+        await upgrade.apply(conn, EventBus(conn), repo, tmp_path, ready, exit=lambda c: None)
+
+
+def test_recover_unsticks_building_and_applying(conn, tmp_path):
+    b = conn.execute("insert into proposal(kind, title, status) values ('code','B','building')").lastrowid
+    a = conn.execute("insert into proposal(kind, title, status) values ('code','A','applying')").lastrowid
+    upgrade.recover(conn, tmp_path)
+    got = dict(conn.execute("select id, status from proposal").fetchall())
+    assert got == {b: "failed", a: "failed"}
+    assert "restart" in conn.execute("select error from proposal where id=?", (b,)).fetchone()[0]

@@ -30,15 +30,20 @@ def svc(conn, ideas):
 async def test_weekly_schedule_and_off(conn):
     s = svc(conn, [idea("A")])
     await s.tick(NOW)
+    await s.idle()
     await s.tick(NOW + timedelta(days=6))
+    await s.idle()
     assert len(s.searcher.prompts) == 1
     await s.tick(NOW + timedelta(days=7, minutes=1))
+    await s.idle()
     assert len(s.searcher.prompts) == 2
     ConfigStore(conn).set("global", None, "self_improve.rnd_schedule", "off")
     await s.tick(NOW + timedelta(days=30))
+    await s.idle()
     assert len(s.searcher.prompts) == 2
     ConfigStore(conn).set("global", None, "self_improve.rnd_schedule", "daily")
     await s.tick(NOW + timedelta(days=31))
+    await s.idle()
     assert len(s.searcher.prompts) == 3
 
 

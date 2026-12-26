@@ -48,10 +48,26 @@ def _publish(conn, bus, pid: int) -> None:
         bus.publish("proposal.updated", dict(r))
 
 
-async def apply(conn, bus, repo: Repo, home: Path, pid: int, exit=os._exit, delay: float = 1.0) -> None:
+_LOCK = asyncio.Lock()
+
+
+async def apply(conn, bus, repo: Repo, home: Path, pid: int, exit=os._exit, delay: float = 1.0, building: bool = False) -> None:
+    if _LOCK.locked() or (Path(home) / MARK).exists() or conn.execute(
+            "select 1 from proposal where status='applying'").fetchone():
+        raise Busy("an approved change is restarting the engine right now; try again in a minute")
+    if building:
+        raise Busy("another proposal is being built; apply when it is done")
+    async with _LOCK:
+        await _apply(conn, bus, repo, home, pid, exit, delay)
+
+
+async def _apply(conn, bus, repo: Repo, home: Path, pid: int, exit, delay: float) -> None:
     r = conn.execute("select * from proposal where id=?", (pid,)).fetchone()
     if r is None or r["kind"] not in ("skill", "code") or r["status"] != "ready" or not r["branch"]:
         raise NotReady(f"proposal {pid} is not a built skill or code change waiting to be applied")
+    if not os.environ.get("SMA_BOOT"):
+        raise NotReady("the engine was not started through scripts/engine-boot.sh, so it could not go back by itself: "
+                       "run scripts/launchagent.sh install once, then apply")
     if why := busy(conn):
         raise Busy(f"not now: {why}. Try again when they are done")
     if await repo.branch() != "main" or not await repo.clean():
@@ -59,6 +75,8 @@ async def apply(conn, bus, repo: Repo, home: Path, pid: int, exit=os._exit, dela
     base = await repo.head()
     if bad := forbidden(await repo.changed(base, r["branch"])):
         raise NotReady("it changes files a rollback cannot undo: " + ", ".join(bad))
+    if not await repo.merges_cleanly(r["branch"]):
+        raise NotReady("it conflicts with changes made since it was built: build it again")
     db = paths.db_path()
     with sqlite3.connect(db.parent / f"app.db.before-p{pid}") as dest:
         conn.backup(dest)
@@ -69,6 +87,16 @@ async def apply(conn, bus, repo: Repo, home: Path, pid: int, exit=os._exit, dela
     _publish(conn, bus, pid)
     log.info("proposal %s merged as %s; restarting", pid, merged[:7])
     asyncio.get_running_loop().call_later(delay, exit, 0)  # launchd starts the engine again, through engine-boot.sh
+
+
+def recover(conn, home: Path) -> None:
+    """At start: a build cut off by a restart failed; an apply whose restart never came (no mark) failed too."""
+    now = _now()
+    conn.execute("update proposal set status='failed', error='the engine restarted while it was being built: build it again', "
+                 "updated_at=? where status='building'", (now,))
+    if not (Path(home) / MARK).exists():
+        conn.execute("update proposal set status='failed', error='the engine restarted before this change was confirmed: "
+                     "check it and apply again', updated_at=? where status='applying'", (now,))
 
 
 class UpgradeWatch:

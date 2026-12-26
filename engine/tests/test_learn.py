@@ -94,10 +94,13 @@ async def test_once_a_day_after_four_local(conn, ch):
     video(conn, ch)
     s = svc(conn)
     await s.tick(BEFORE_FOUR)
+    await s.idle()
     assert not s.learner.prompts
     await s.tick(AFTER_FOUR)
+    await s.idle()
     video(conn, ch, "another")
     await s.tick(AFTER_FOUR.replace(hour=20))
+    await s.idle()
     assert len(s.learner.prompts) == 1 and state.get(conn, f"learn:{ch}") == TODAY.isoformat()
 
 
@@ -136,3 +139,29 @@ async def test_experiments_off_means_none_created(conn, ch):
     video(conn, ch)
     await svc(conn).run(ch, AFTER_FOUR)
     assert ex.running(conn, ch) is None
+
+
+async def test_tick_does_not_wait_for_the_agent(conn, ch):
+    import asyncio
+    video(conn, ch)
+    gate = asyncio.Event()
+
+    class Slow(Learner):
+        async def ask(self, prompt, channel_id):
+            await gate.wait()
+            return await super().ask(prompt, channel_id)
+    s = svc(conn, Slow())
+    await asyncio.wait_for(s.tick(AFTER_FOUR), 1)  # returns while the agent still thinks
+    assert s.busy
+    gate.set()
+    await s.idle()
+    assert len(s.learner.prompts) == 1 and not s.busy
+
+
+async def test_an_old_experiment_expires_even_without_new_numbers(conn, ch):
+    from datetime import timedelta
+    eid = ex.create(conn, ch, "hook", [{"name": "a", "hint": "a"}, {"name": "b", "hint": "b"}])
+    conn.execute("update experiment set created_at=? where id=?",
+                 ((datetime.now(UTC) - timedelta(days=31)).strftime("%Y-%m-%d %H:%M:%S"), eid))
+    await svc(conn).tick(BEFORE_FOUR)  # not even learn's hour
+    assert conn.execute("select status from experiment where id=?", (eid,)).fetchone()[0] == "expired"

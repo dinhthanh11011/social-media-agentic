@@ -6,7 +6,9 @@ from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..config.store import ConfigError
 from ..improve import proposals, upgrade
+from ..improve.gitops import GitError
 from ..insights import experiments
 from ..publish.base import NeedsHuman
 
@@ -64,8 +66,9 @@ def mount_improve_routes(app: FastAPI, state, A) -> None:
                 proposals.apply_soft(conn, state.store, pid)
                 state.bus.publish("channel.updated", {"id": r["channel_id"]})
             else:
-                await upgrade.apply(conn, state.bus, state.extra["repo"], state.extra["home"], pid)
-        except (ValueError, upgrade.Busy, upgrade.Dirty, upgrade.NotReady) as e:
+                await upgrade.apply(conn, state.bus, state.extra["repo"], state.extra["home"], pid,
+                                    building=state.extra["builder"].lock.locked())
+        except (ValueError, upgrade.Busy, upgrade.Dirty, upgrade.NotReady, GitError, ConfigError) as e:
             raise HTTPException(409, str(e)) from None
         state.bus.publish("proposal.updated", {"id": pid, "status": row(pid)["status"], "title": r["title"]})
         return row(pid)

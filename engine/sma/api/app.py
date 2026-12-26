@@ -62,7 +62,9 @@ class EngineState:
         from ..improve.upgrade import UpgradeWatch
         code = Repo(Path(__file__).resolve().parents[3])  # the repo this engine runs from
         state.extra["repo"], state.extra["home"] = code, home
-        state.extra["builder"] = Builder(conn, bus, code, home, ClaudeEditor(store), run_tests)
+        from .. import budget
+        state.extra["builder"] = Builder(conn, bus, code, home, ClaudeEditor(store), run_tests,
+                                         allowed=lambda: budget.check(conn, store.resolve().values, None))
         state.extra["upgrade"] = UpgradeWatch(conn, bus, code, home)
         from ..improve.scout import ScoutService, searcher
         state.extra["scout"] = ScoutService(conn, bus, store, searcher(conn, store))

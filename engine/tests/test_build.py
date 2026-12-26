@@ -104,3 +104,41 @@ def test_forbidden_paths():
     assert forbidden(["engine/sma/app.py", "skills/scene-kit/src/a.rs"]) == []
     assert forbidden(["engine/sma/migrations/0008.sql", "a/b.token", ".env.local"]) == [
         "engine/sma/migrations/0008.sql", "a/b.token", ".env.local"]
+
+
+async def test_over_budget_the_agent_is_not_called(conn, repo, tmp_path):
+    pid = idea(conn)
+    b = Builder(conn, EventBus(conn), repo, tmp_path / "home", editor_writing({"engine/sma/app.py": "x = 2\n"}), fake_tester(),
+                allowed=lambda: False)
+    await b.build(pid)
+    r = conn.execute("select status, error from proposal where id=?", (pid,)).fetchone()
+    assert r["status"] == "failed" and "budget" in r["error"] and not b.editor.calls
+
+
+def test_the_editor_cannot_run_commands():
+    from sma.improve.build import TOOLS
+    assert not any(t.startswith("Bash") for t in TOOLS)
+
+
+def test_test_steps_follow_what_changed(tmp_path):
+    from sma.improve.build import test_steps
+    names = lambda changed: [s[0][-1] if s[0][0] != "sandbox-exec" else " ".join(s[0][3:]) for s in test_steps(tmp_path, changed)]
+    assert names(["engine/sma/a.py"]) == ["uv run pytest -q"]
+    got = names(["apps/studio/X.swift", "skills/scene-kit/src/a.rs"])
+    assert got == ["uv run pytest -q", "swift test", "cargo build --offline"]
+    argv, where, env = test_steps(tmp_path, ["engine/a.py"])[0]
+    assert argv[:2] == ["sandbox-exec", "-p"] and "deny network" in argv[2] and str(tmp_path) in argv[2]
+    assert env["UV_OFFLINE"] == "1" and not any(k.startswith("SMA_") for k in env)
+
+
+async def test_the_sandbox_blocks_writes_outside_and_the_network(tmp_path):
+    import asyncio
+    import os
+    from sma.improve.build import profile
+    outside = os.path.expanduser("~/.sma-sandbox-probe")
+    p = await asyncio.create_subprocess_exec(
+        "sandbox-exec", "-p", profile(tmp_path), "bash", "-c",
+        f"echo ok > {tmp_path}/in; echo no > {outside}; curl -s -m 3 https://example.com >/dev/null && echo NET",
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    out, _ = await p.communicate()
+    assert (tmp_path / "in").exists() and not os.path.exists(outside) and b"NET" not in out

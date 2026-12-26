@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -9,7 +10,8 @@ from .gitops import Repo, forbidden
 
 log = logging.getLogger(__name__)
 TAIL = 4000
-TOOLS = ["Read", "Edit", "Write", "Glob", "Grep", "Bash(uv run pytest:*)", "Bash(cd engine && uv run pytest:*)"]
+# No shell: the agent only edits files. Its code runs later, in a sandbox, when the app runs the tests.
+TOOLS = ["Read", "Edit", "Write", "Glob", "Grep"]
 
 
 def _now() -> str:
@@ -17,9 +19,9 @@ def _now() -> str:
 
 
 class Builder:
-    def __init__(self, conn, bus, repo: Repo, home: Path, editor, tester):
+    def __init__(self, conn, bus, repo: Repo, home: Path, editor, tester, allowed=lambda: True):
         self.conn, self.bus, self.repo, self.home = conn, bus, repo, Path(home)
-        self.editor, self.tester = editor, tester
+        self.editor, self.tester, self.allowed = editor, tester, allowed
         self.lock = asyncio.Lock()
 
     def path(self, pid: int) -> Path:
@@ -37,6 +39,9 @@ class Builder:
             if r is None or r["kind"] not in ("skill", "code") or r["status"] not in ("idea", "pending", "failed"):
                 raise ValueError(f"proposal {pid} cannot be built now")
             branch, wt = f"proposal/{pid}", self.path(pid)
+            if not self.allowed():
+                self._set(pid, status="failed", error="the monthly budget is used up: build it next month or raise the budget")
+                return
             self._set(pid, status="building", error=None, test_output=None, branch=branch)
             try:
                 await self._build(r, branch, wt)
@@ -85,20 +90,42 @@ class ClaudeEditor:
         return res.cost_usd or 0.0
 
 
-async def run_tests(cwd: Path, changed: list[str]) -> tuple[bool, str]:
-    """Engine tests always; Studio tests when the Studio changed. Output is the tail of what ran."""
+def profile(worktree: Path) -> str:
+    """sandbox-exec rules for the tests of a proposal: no network, and writes only in the worktree, temp folders and tool caches."""
+    home = Path.home()
+    allowed = [worktree, "/private/tmp", "/private/var/folders", home / ".cache", home / ".cargo", home / "Library" / "Caches",
+               home / "Library" / "Developer"]
+    paths = " ".join(f'(subpath "{p}")' for p in allowed)
+    return ('(version 1)(allow default)(deny network-outbound (remote ip))(allow network-outbound (remote ip "localhost:*"))'
+            "(deny file-write*)"
+            f'(allow file-write* {paths} (subpath "/dev"))')  # /dev: terminals the tests open
+
+
+def test_steps(cwd: Path, changed: list[str]) -> list[tuple[list[str], Path, dict]]:
+    """What to run for a change, each wrapped in the sandbox, with an environment that carries no app secrets."""
+    keep = ("PATH", "HOME", "USER", "LANG", "TMPDIR", "SHELL")
+    env = {k: v for k, v in os.environ.items() if k in keep} | {"UV_OFFLINE": "1", "CARGO_NET_OFFLINE": "true"}
     steps = [(["uv", "run", "pytest", "-q"], cwd / "engine")]
     if any(p.startswith("apps/") for p in changed):
         steps.append((["swift", "test"], cwd / "apps" / "studio"))
+    if any(p.startswith("skills/scene-kit/") for p in changed):
+        steps.append((["cargo", "build", "--offline"], cwd / "skills" / "scene-kit"))
+    return [(["sandbox-exec", "-p", profile(cwd), *argv], where, env) for argv, where in steps]
+
+
+async def run_tests(cwd: Path, changed: list[str]) -> tuple[bool, str]:
+    """Engine tests always; Studio tests and the renderer build when those changed. Output is the tail of what ran."""
     out = []
-    for argv, where in steps:
-        p = await asyncio.create_subprocess_exec(*argv, cwd=where, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    for argv, where, env in test_steps(cwd, changed):
+        shown = " ".join(argv[3:])
+        p = await asyncio.create_subprocess_exec(*argv, cwd=where, env=env, stdout=asyncio.subprocess.PIPE,
+                                                 stderr=asyncio.subprocess.STDOUT)
         try:
             text, _ = await asyncio.wait_for(p.communicate(), timeout=1800)
         except asyncio.TimeoutError:
             p.kill()
-            return False, "\n".join(out + [f"{' '.join(argv)}: still running after 30 minutes"])
-        out.append(f"$ {' '.join(argv)}\n{text.decode(errors='replace')[-TAIL:]}")
+            return False, "\n".join(out + [f"{shown}: still running after 30 minutes"])
+        out.append(f"$ {shown}\n{text.decode(errors='replace')[-TAIL:]}")
         if p.returncode:
             return False, "\n".join(out)
     return True, "\n".join(out)

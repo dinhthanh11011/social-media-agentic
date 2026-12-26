@@ -20,11 +20,16 @@ def learner(conn, store):
     return ClaudeAsker(conn, store, "learn", "learn", SYSTEM, paths.home() / "learn", title="learn from the numbers")
 
 
-class LearnService:
+class LearnService(state.Background):
     def __init__(self, conn, bus, store, learner, run_hour: int = 4):
         self.conn, self.bus, self.store, self.learner, self.run_hour = conn, bus, store, learner, run_hour
 
     async def tick(self, now: datetime) -> None:
+        for e in self.conn.execute("select id from experiment where status='running'").fetchall():
+            experiments.evaluate(self.conn, e["id"], now)  # free: judges or expires even when the channel has no new numbers
+        if self.busy:
+            return
+        due = []
         for ch in self.conn.execute("select id from channel where active=1 order by id").fetchall():
             cfg = self.store.resolve(channel_id=ch["id"]).values
             local = now.astimezone(ZoneInfo(cfg.cadence.timezone))
@@ -32,10 +37,16 @@ class LearnService:
             if local.hour < self.run_hour or state.get(self.conn, f"learn:{ch['id']}") == day:
                 continue
             state.put(self.conn, f"learn:{ch['id']}", day)  # once a day, even when it fails: tomorrow tries again
+            due.append(ch["id"])
+        if due:
+            self.start(self._run_all(due, now))  # the agent takes minutes: the scheduler goes on meanwhile
+
+    async def _run_all(self, channels: list[int], now: datetime) -> None:
+        for cid in channels:
             try:
-                await self.run(ch["id"], now)
+                await self.run(cid, now)
             except Exception:  # noqa: BLE001 - one channel's learning must not stop the others
-                log.exception("learn failed for channel %s", ch["id"])
+                log.exception("learn failed for channel %s", cid)
 
     def _newest(self, channel_id: int) -> int:
         return self.conn.execute("select ifnull(max(m.id), 0) from metric_snapshot m join post p on p.id=m.post_id "

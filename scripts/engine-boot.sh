@@ -27,4 +27,5 @@ if not m.get("rolled_back"):
 PY
 fi
 cd "$ROOT/engine" || exit 1
+export SMA_BOOT=1  # tells the engine that a broken change can be rolled back
 exec "$UV" run --project "$ROOT/engine" sma serve "$@"
