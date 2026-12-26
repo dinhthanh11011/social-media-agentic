@@ -1,0 +1,8 @@
+[{"post_id": 2, "content_id": 1, "title": "Why does your recorded voice sound wrong?", "channel_id": 1, "platform": "tiktok",
+  "handle": "why.daily.science", "url": "https://t/1", "posted_at": "2026-12-26T02:10:00.123456+00:00",
+  "snapshots": {"24h": {"views": 100, "likes": 9, "comments": 1, "shares": null, "watch_time_s": null, "avg_view_s": null,
+                        "age_hours": 24.0, "ts": "2026-12-27T02:10:00+00:00"},
+                "72h": {"views": 300, "likes": 20, "comments": 4, "shares": 3, "watch_time_s": 1800.0, "avg_view_s": 21.5,
+                        "age_hours": 75.5, "ts": "2026-12-29T05:40:00+00:00"}}},
+ {"post_id": 3, "content_id": 4, "title": "Fresh", "channel_id": 1, "platform": "youtube", "handle": "Why? (YouTube)",
+  "url": null, "posted_at": "2026-12-28T02:10:00+00:00", "snapshots": {}}]

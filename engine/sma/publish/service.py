@@ -56,9 +56,10 @@ class PublishService:
         try:
             if adapter is None:
                 raise NeedsHuman(f"no adapter '{p['adapter']}' is connected")
-            videos = {f: Path(v) for f, v in json.loads(p["videos_json"] or "{}").items() if Path(v).exists()}
+            found = {f: Path(v) for f, v in json.loads(p["videos_json"] or "{}").items() if Path(v).exists()}
+            videos = {f: v for f, v in found.items() if v.stat().st_size > 0}
             if not videos:
-                raise NeedsHuman("the video files are gone")
+                raise NeedsHuman("the video files are empty" if found else "the video files are gone")
             fmt = next((f for f in adapter.formats if f in videos), None)
             if fmt is None:
                 raise NeedsHuman(f"{adapter.key} takes {', '.join(adapter.formats)}; this video has {', '.join(videos)}")

@@ -68,13 +68,14 @@ public enum ConfigCatalog {
         "research.refresh_hours": .init("Refresh every", "Hours between trend scans."),
         "engagement.reply_own_comments": .init("Reply to comments", "Answer comments on your own videos."),
         "engagement.replies_per_day": .init("Replies per day", "Most replies in one day."),
-        "engagement.likes_per_day": .init("Likes per day", "Most likes in one day."),
-        "engagement.watch_minutes_per_day": .init("Watch time per day", "Minutes spent watching videos in the niche."),
+        "engagement.likes_per_day": .init("Likes per day", "Not available: automatic likes count as fake engagement on YouTube, and TikTok has no API for them."),
+        "engagement.watch_minutes_per_day": .init("Watch time per day", "Not available: watching in the niche would need a hidden browser, which the app does not use."),
         "engagement.human_delay_range": .init("Pause between actions", "Shortest and longest pause in seconds, such as 4, 25."),
         "publishing.adapter": .init("Post through", "How videos reach the platform."),
         "publishing.ai_label": .init("Label as AI-generated", "Always on. Platforms require this label."),
         "publishing.tiktok_mode": .init("TikTok way", "Inbox: you finish each post in the TikTok app. Direct: posted with its caption and AI label; private until TikTok reviews the app."),
         "publishing.tiktok_privacy": .init("TikTok visibility", "For direct posts. TikTok keeps them private until it has reviewed the app."),
+        "publishing.youtube_daily_units": .init("YouTube daily quota", "Units your Google Cloud project gets each day (10,000 unless Google raised it). Reading statistics stops at 80 % so uploads always fit."),
         "publishing.sign_in_browser": .init("Browser for signing in", "The app name of the browser where you are signed in, such as Brave Browser. Empty: the Mac's default browser."),
         "publishing.youtube_privacy": .init("YouTube visibility", "Who can see a video right after the upload. Private until you trust the results."),
         "publishing.attach_products": .init("Attach products", "Add shop products to videos."),
@@ -82,7 +83,8 @@ public enum ConfigCatalog {
         "publishing.max_shoppable_per_day": .init("Product videos per day", "Most videos with products in one day."),
         "notifications.macos": .init("Mac notifications", "Show notifications on this Mac."),
         "notifications.telegram": .init("Telegram", "Needs a Telegram bot token under API keys."),
-        "notifications.events": .init("Notify about", "Event names, separated by commas."),
+        "notifications.telegram_chat_id": .init("Telegram chat id", "Send your bot a message, then open api.telegram.org/bot<token>/getUpdates and copy chat.id."),
+        "notifications.events": .init("Notify about", "Any of needs_human, run_failed, budget_blocked, login_expired, comment_drafted, separated by commas."),
     ]
 
     public static let fields = Dictionary(uniqueKeysWithValues: ordered.map { ($0.key, $0.value) })

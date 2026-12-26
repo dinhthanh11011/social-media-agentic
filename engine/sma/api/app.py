@@ -45,8 +45,16 @@ class EngineState:
         from ..publish.service import PublishService
         from ..publish.youtube import YouTubeAdapter
         from ..publish.tiktok import TikTokAdapter
-        state.extra["publisher"] = PublishService(conn, bus, store, {"folder": FolderAdapter(), "youtube": YouTubeAdapter(),
-                                                                     "tiktok": TikTokAdapter()})
+        from ..insights.metrics import MetricsService
+        from ..publish.quota import QuotaBook
+        adapters = {"folder": FolderAdapter(), "youtube": YouTubeAdapter(quota=QuotaBook(conn, store)), "tiktok": TikTokAdapter()}
+        state.extra["publisher"] = PublishService(conn, bus, store, adapters)
+        state.extra["metrics"] = MetricsService(conn, bus, store, adapters)
+        from ..insights.drafter import ClaudeDrafter
+        from ..insights.engage import EngageService
+        state.extra["engage"] = EngageService(conn, bus, store, adapters, ClaudeDrafter(conn, store))
+        from ..notify import MacSender, Notifier, TelegramSender
+        state.extra["notifier"] = Notifier(conn, store, [MacSender(), TelegramSender(store)])
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)
@@ -366,6 +374,12 @@ def create_app(state: EngineState) -> FastAPI:
     mount_content_routes(app, state, A)
     mount_post_routes(app, state, A)
     mount_connection_routes(app, state, A)
+    from .insights import mount_insight_routes
+    mount_insight_routes(app, state, A)
+
+    @app.post("/notifications/test", dependencies=A)
+    async def notification_test():
+        return {"sent_to": await state.extra["notifier"].test()}
 
     if state.terminals is not None:
         from ..agents.terminals import mount_terminal_routes

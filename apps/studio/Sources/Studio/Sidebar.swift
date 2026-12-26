@@ -2,7 +2,7 @@ import StudioCore
 import SwiftUI
 
 enum Page: String, CaseIterable, Identifiable {
-    case dashboard, runs, workflows, channels, terminals, review, calendar, analytics, trends, proposals, settings
+    case dashboard, runs, workflows, channels, terminals, review, calendar, analytics, inbox, trends, proposals, settings
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var icon: String {
@@ -15,6 +15,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .review: "checkmark.rectangle.stack"
         case .calendar: "calendar"
         case .analytics: "chart.xyaxis.line"
+        case .inbox: "bubble.left.and.bubble.right"
         case .trends: "flame"
         case .proposals: "lightbulb"
         case .settings: "gearshape"
@@ -23,7 +24,7 @@ enum Page: String, CaseIterable, Identifiable {
     /// Phase in which the page gets real content (nil = built).
     var comingIn: Int? {
         switch self {
-        case .analytics, .trends: 4
+        case .trends: 4
         case .proposals: 5
         default: nil
         }
@@ -34,13 +35,14 @@ enum Page: String, CaseIterable, Identifiable {
         case .review: "Watch finished videos and approve them before they are posted."
         case .calendar: "See when each video goes out, and move posts around."
         case .analytics: "Views, followers and watch time for each channel and video."
+        case .inbox: "Comments under your videos and the replies drafted for them."
         case .trends: "Topics that are rising now in each channel's niche."
         case .proposals: "Improvements the app suggests, for you to accept or decline."
         default: ""
         }
     }
 
-    static let main: [Page] = [.dashboard, .review, .calendar, .runs, .workflows, .channels, .terminals]
+    static let main: [Page] = [.dashboard, .review, .calendar, .analytics, .inbox, .runs, .workflows, .channels, .terminals]
     static let later: [Page] = allCases.filter { $0.comingIn != nil }
 }
 
@@ -69,6 +71,8 @@ struct RootView: View {
                     case .terminals: TerminalsView()
                     case .review: ReviewView()
                     case .calendar: CalendarView()
+                    case .analytics: AnalyticsView()
+                    case .inbox: InboxView()
                     case .settings: SettingsView()
                     default: Placeholder(page: model.page)
                     }
@@ -92,6 +96,7 @@ struct RootView: View {
         case .runs: model.waitingApprovals
         case .review: model.waitingReview
         case .calendar: model.postsNeedingYou
+        case .inbox: model.repliesNeedingYou
         default: 0
         }
     }

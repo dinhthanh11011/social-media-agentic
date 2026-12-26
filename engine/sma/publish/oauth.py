@@ -3,9 +3,15 @@ import asyncio
 import secrets as _rand
 from urllib.parse import parse_qs, urlparse
 
-DONE_PAGE = (b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
-             b"<!doctype html><title>Social Agentic</title><body style='font:16px system-ui;padding:40px'>"
-             b"<h2>Signed in.</h2><p>You can close this tab and go back to Studio.</p></body>")
+def page(title: str, text: str, status: str = "200 OK") -> bytes:
+    return (f"HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
+            f"<!doctype html><title>Social Agentic</title><body style='font:16px system-ui;padding:40px'>"
+            f"<h2>{title}</h2><p>{text}</p></body>").encode()
+
+
+DONE_PAGE = page("Signed in.", "You can close this tab and go back to Studio.")
+CANCELLED_PAGE = page("Sign-in cancelled.", "Nothing was connected. You can close this tab and try again from Studio.")
+STRAY_PAGE = page("This sign-in did not start here.", "It was ignored.", "400 Bad Request")
 
 
 async def receive_code(build, open_url, path: str = "", timeout: float = 300, port: int = 0) -> tuple[str, str, str]:
@@ -21,9 +27,11 @@ async def receive_code(build, open_url, path: str = "", timeout: float = 300, po
             while (await reader.readline()) not in (b"\r\n", b"\n", b""):
                 pass
             q = parse_qs(urlparse(line.split(" ")[1] if " " in line else "/").query)
-            writer.write(DONE_PAGE)
+            ours = q.get("state", [""])[0] == state and ("code" in q or "error" in q)
+            # Only the platform's redirect with our state ends the wait: a stray local request is answered and ignored.
+            writer.write(STRAY_PAGE if not ours else CANCELLED_PAGE if "error" in q else DONE_PAGE)
             await writer.drain()
-            if not got.done() and ("code" in q or "error" in q):
+            if ours and not got.done():
                 got.set_result(q)
         finally:
             writer.close()
@@ -37,8 +45,6 @@ async def receive_code(build, open_url, path: str = "", timeout: float = 300, po
         await opener
     finally:
         server.close()
-    if q.get("state", [""])[0] != state:
-        raise RuntimeError("the sign-in came back with a different state: it was not started here, so it was ignored")
     if "error" in q:
         raise RuntimeError(f"the sign-in was cancelled: {q['error'][0]}")
     return q["code"][0], verifier, redirect

@@ -177,6 +177,28 @@ public final class EngineClient: @unchecked Sendable {
     public func movePost(_ id: Int, to date: Date) async throws {
         let _: EmptyBody = try await request("PATCH", "/posts/\(id)", body: Move(scheduled_at: EngineDate.string(date)))
     }
+    public func metricsSummary() async throws -> [ChannelSummary] { try await request("GET", "/metrics/summary") }
+    public func postMetrics(channel: Int? = nil) async throws -> [PostMetrics] {
+        try await request("GET", "/metrics/posts", query: ["channel_id": channel.map(String.init)])
+    }
+    public func followerSeries(account: Int, days: Int = 30) async throws -> [SeriesPoint] {
+        try await request("GET", "/metrics/accounts/\(account)/series", query: ["days": String(days)])
+    }
+    public func comments(status: String? = nil) async throws -> [CommentItem] {
+        try await request("GET", "/comments", query: ["status": status])
+    }
+    struct ReplyEdit: Encodable { let reply_text: String }
+    public func editReply(_ id: Int, text: String) async throws {
+        let _: EmptyBody = try await request("PATCH", "/comments/\(id)", body: ReplyEdit(reply_text: text))
+    }
+    public func sendReply(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/comments/\(id)/send") }
+    public func skipReply(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/comments/\(id)/skip") }
+    struct SentTo: Decodable { let sent_to: [String] }
+    /// Sends a test notification; returns where it went ("macos", "telegram").
+    public func testNotification() async throws -> [String] {
+        let r: SentTo = try await request("POST", "/notifications/test")
+        return r.sent_to
+    }
     public func postNow(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/now") }
     /// Takes a post that has not gone out off the calendar.
     public func cancelPost(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/cancel") }

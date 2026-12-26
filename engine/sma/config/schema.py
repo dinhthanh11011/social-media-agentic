@@ -96,13 +96,16 @@ class Publishing(_G):
     warmup_days: int = Field(3, ge=0)
     max_shoppable_per_day: int = Field(3, ge=0)
     # The browser that sign-in pages open in: an app name such as "Brave Browser"; empty = the Mac's default browser.
+    youtube_daily_units: int = Field(10000, ge=0)  # the Google Cloud project's daily quota; reads keep 20 % free for uploads
     sign_in_browser: str = Field("", max_length=60, pattern=r"^[\w .()-]*$")
 
 
 class Notifications(_G):
     macos: bool = True
     telegram: bool = False
-    events: list[str] = Field(default_factory=lambda: ["needs_human", "run_failed", "budget_blocked"])
+    telegram_chat_id: str = Field("", max_length=40)  # your chat with the bot: message the bot, then open getUpdates
+    events: list[str] = Field(default_factory=lambda: ["needs_human", "run_failed", "budget_blocked", "login_expired",
+                                                       "comment_drafted"])
 
 
 class AppConfig(_G):

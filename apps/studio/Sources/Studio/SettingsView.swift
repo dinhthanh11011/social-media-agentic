@@ -273,6 +273,7 @@ private struct KeysPane: View {
     @Environment(AppModel.self) private var model
     @State private var present: [String: Bool] = [:]
     @State private var editing: String?
+    @State private var testResult: String?
 
     private struct Info { let id, title, help: String; let link: String }
     private let keys = [
@@ -310,6 +311,26 @@ private struct KeysPane: View {
                 FormNote("Keys are stored in the macOS Keychain. Studio never shows them again after you save them.")
             }
             Section {
+                HStack {
+                    Text(testResult ?? "Check that notifications reach this Mac and, when set up, your phone.")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Send test") {
+                        Task {
+                            guard let c = model.client else { return }
+                            do {
+                                let to = try await c.testNotification()
+                                testResult = to.isEmpty ? "Nothing sent: turn on Mac notifications or Telegram under Notifications."
+                                    : "Sent to " + to.map { $0 == "macos" ? "this Mac" : "Telegram" }.joined(separator: " and ") + "."
+                            } catch { testResult = error.localizedDescription }
+                        }
+                    }
+                    .help("Send a test notification")
+                }
+            } header: { Text("Notifications") } footer: {
+                FormNote("Telegram needs the bot token above, the chat id and Telegram switched on in the Notifications settings.")
+            }
+            Section {
                 if model.accounts.isEmpty { Text("No accounts yet. Add one with a new channel.").foregroundStyle(.secondary) }
                 ForEach(model.accounts) { a in ConnectionRow(account: a) }
             } header: { Text("Accounts") } footer: {
@@ -343,6 +364,11 @@ private struct ConnectionRow: View {
                     Label(s.ok == false ? (s.message ?? "Sign in again") : "Connected",
                           systemImage: s.ok == false ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(s.ok == false ? .orange : .green, .primary)
+                    if s.ok == false {
+                        Button("Sign in again…") { busy = true; run { try await $0.connect(account: account.id) } }
+                            .buttonStyle(.borderedProminent)
+                            .help("Opens the sign-in page in your browser; the app asks only for what it needs")
+                    }
                     Button("Disconnect") { run { try await $0.disconnect(account: account.id) } }
                 } else if state?.supported == true {
                     Text("Posts go to a folder").foregroundStyle(.secondary)

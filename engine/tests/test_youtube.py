@@ -36,7 +36,8 @@ def post(**k) -> Post:
 class Google:
     """A fake of the parts of Google's API the adapter uses."""
 
-    def __init__(self, drop_after: int | None = None, upload_error: tuple[int, str] | None = None):
+    def __init__(self, drop_after: int | None = None, upload_error: tuple[int, str] | None = None, expire_once: bool = False):
+        self.expire_once = expire_once
         self.received = bytearray()
         self.calls: list[httpx.Request] = []
         self.metadata: dict | None = None
@@ -60,6 +61,9 @@ class Google:
             return httpx.Response(200, headers={"Location": SESSION})
         if req.method == "PUT" and str(req.url) == SESSION:
             rng = req.headers.get("Content-Range", "")
+            if self.expire_once and len(self.received) > 0:
+                self.expire_once = False  # the access token ran out in the middle of the upload
+                return httpx.Response(401, json={"error": {"code": 401, "message": "Invalid Credentials"}})
             if rng.startswith("bytes */"):
                 h = {"Range": f"bytes=0-{len(self.received) - 1}"} if self.received else {}
                 return httpx.Response(308, headers=h)
@@ -142,7 +146,8 @@ def test_authorize_url_uses_pkce_and_loopback():
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth")
     assert q["code_challenge_method"] == "S256" and q["redirect_uri"] == "http://127.0.0.1:5555"
     assert q["scope"].split() == ["https://www.googleapis.com/auth/youtube.upload",  # post videos
-                                  "https://www.googleapis.com/auth/youtube.force-ssl"]  # edit the channel, reply to comments
+                                  "https://www.googleapis.com/auth/youtube.force-ssl",  # edit the channel, reply to comments
+                                  "https://www.googleapis.com/auth/yt-analytics.readonly"]  # watch time
     assert q["access_type"] == "offline"
     assert 43 <= len(verifier) <= 128 and q["state"] == "s"
 
@@ -174,8 +179,8 @@ async def test_sign_in_rejects_a_wrong_state():
         async with httpx.AsyncClient() as h:
             await h.get(httpx.URL(url).params["redirect_uri"], params={"code": "C", "state": "forged"})
 
-    with pytest.raises(RuntimeError, match="state"):
-        await youtube.sign_in(7, browser, transport=httpx.MockTransport(lambda r: httpx.Response(500)), timeout=5)
+    with pytest.raises(TimeoutError):  # a forged answer is ignored; only the real one would end the wait
+        await youtube.sign_in(7, browser, transport=httpx.MockTransport(lambda r: httpx.Response(500)), timeout=0.5)
     assert secrets.get_account_token(7) is None
 
 
@@ -195,6 +200,9 @@ class LostAnswer(Google):
     def __call__(self, req):
         if req.method == "PUT" and str(req.url) == SESSION:
             rng = req.headers.get("Content-Range", "")
+            if self.expire_once and len(self.received) > 0:
+                self.expire_once = False  # the access token ran out in the middle of the upload
+                return httpx.Response(401, json={"error": {"code": 401, "message": "Invalid Credentials"}})
             if rng.startswith("bytes */"):
                 self.queries += 1
                 if self.queries <= self.lost:
@@ -285,3 +293,145 @@ async def test_a_login_without_the_channel_permission_asks_to_sign_in_again(conn
     a = youtube.YouTubeAdapter(transport=httpx.MockTransport(Channel(refuse=True)))
     with pytest.raises(NeedsHuman, match="sign in again"):
         await a.set_branding(7, description="d")
+
+
+async def test_a_token_that_runs_out_mid_upload_is_renewed_once(connected, clip):
+    g = Google(expire_once=True)
+    res = await adapter(g).publish(post(), {"9x16": clip})
+    assert res.id == "vid123" and bytes(g.received) == clip.read_bytes() and g.refreshes == 1
+    assert g.calls[-1].headers["Authorization"] == "Bearer a2"
+
+
+class Stats:
+    def __init__(self, analytics=True, scope_ok=True):
+        self.analytics, self.scope_ok, self.video_calls = analytics, scope_ok, []
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        if not self.scope_ok:
+            return httpx.Response(403, json={"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}],
+                                                       "message": "Request had insufficient authentication scopes."}})
+        if req.url.host == "youtubeanalytics.googleapis.com":
+            if not self.analytics:
+                return httpx.Response(403, json={"error": {"code": 403, "errors": [{"reason": "forbidden"}], "message": "no"}})
+            assert req.url.params["ids"] == "channel==MINE" and req.url.params["dimensions"] == "video"
+            ids = req.url.params["filters"].removeprefix("video==").split(",")
+            return httpx.Response(200, json={"columnHeaders": [{"name": "video"}, {"name": "estimatedMinutesWatched"},
+                                                               {"name": "averageViewDuration"}],
+                                             "rows": [[i, 3, 21] for i in ids]})
+        if req.url.path.endswith("/videos"):
+            ids = req.url.params["id"].split(",")
+            self.video_calls.append(len(ids))
+            return httpx.Response(200, json={"items": [{"id": i, "statistics": {"viewCount": "120", "likeCount": "7",
+                                                                                "commentCount": "2"}} for i in ids]})
+        if req.url.path.endswith("/channels"):
+            return httpx.Response(200, json={"items": [{"id": "UC1", "statistics": {"subscriberCount": "55", "viewCount": "900"}}]})
+        return httpx.Response(404)
+
+
+async def test_youtube_stats_parsed(connected):
+    s = Stats(analytics=False)
+    ids = [f"v{i}" for i in range(60)]
+    got = await youtube.YouTubeAdapter(transport=httpx.MockTransport(s)).post_metrics(7, ids)
+    assert s.video_calls == [50, 10] and len(got) == 60
+    m = got["v0"]
+    assert (m.views, m.likes, m.comments, m.shares, m.watch_time_s) == (120, 7, 2, None, None)
+    a = await youtube.YouTubeAdapter(transport=httpx.MockTransport(s)).account_metrics(7)
+    assert (a.followers, a.views) == (55, 900)
+
+
+async def test_youtube_watch_time_from_analytics(connected):
+    got = await youtube.YouTubeAdapter(transport=httpx.MockTransport(Stats())).post_metrics(7, ["v1"])
+    assert got["v1"].watch_time_s == 180 and got["v1"].avg_view_s == 21
+
+
+async def test_missing_scope_asks_to_sign_in_again(connected):
+    from sma.publish.base import NeedsScope
+    with pytest.raises(NeedsScope, match="sign in again"):
+        await youtube.YouTubeAdapter(transport=httpx.MockTransport(Stats(scope_ok=False))).post_metrics(7, ["v1"])
+
+
+async def test_metrics_leave_quota_for_uploads(connected, conn):
+    from sma.config.store import ConfigStore
+    from sma.publish.quota import QuotaBook
+    p = conn.execute("insert into platform(key, name) values ('youtube','YouTube')").lastrowid
+    conn.execute("insert into account(id, platform_id, handle) values (7, ?, 'why')", (p,))
+    conn.execute("insert into account(id, platform_id, handle) values (8, ?, 'vi')", (p,))
+    store = ConfigStore(conn)
+    store.set("global", None, "publishing.youtube_daily_units", 10000)
+    store.set("global", None, "cadence.max_per_day", 3)  # room kept for three uploads: 4800 units
+    book = QuotaBook(conn, store)
+    book.add(8, 5199)  # the other channel of the same Google Cloud project spent most of it
+    s = Stats(analytics=False)
+    a = youtube.YouTubeAdapter(transport=httpx.MockTransport(s), quota=book)
+    await a.post_metrics(7, ["v1"])  # 5199 + 1 = 5200: the last unit reads may use
+    with pytest.raises(RetryLater):
+        await a.post_metrics(7, ["v2"])
+    assert s.video_calls == [1] and book.spent(7) == 5200 == book.spent(8)  # one count for the whole project
+    assert QuotaBook(conn, store).spent(7) == 5200  # the count lives in the database, not in memory
+
+
+async def test_a_small_quota_still_keeps_a_fifth(connected, conn):
+    from sma.config.store import ConfigStore
+    from sma.publish.quota import QuotaBook
+    store = ConfigStore(conn)
+    store.set("global", None, "publishing.youtube_daily_units", 100000)  # a raised quota: the fifth is the bigger reserve
+    book = QuotaBook(conn, store)
+    book.add(7, 80000)
+    assert not book.may_read(7, 1)
+
+
+def thread(cid, text, author, when, video="v1"):
+    return {"id": cid, "snippet": {"videoId": video, "topLevelComment": {"id": cid, "snippet": {
+        "textOriginal": text, "authorDisplayName": author, "authorChannelId": {"value": f"UC{author}"}, "publishedAt": when}}}}
+
+
+async def test_youtube_comment_threads_parsed(connected):
+    asked = []
+
+    def api(req: httpx.Request) -> httpx.Response:
+        assert req.url.path.endswith("/commentThreads") and req.url.params["part"] == "snippet"
+        asked.append(req.url.params["videoId"])
+        return httpx.Response(200, json={"items": [thread("c2", "Second", "Bo", "2027-03-01T10:00:00Z"),
+                                                   thread("c1", "Old one", "Al", "2027-02-01T10:00:00Z")]})
+
+    got = await youtube.YouTubeAdapter(transport=httpx.MockTransport(api)).fetch_comments(7, ["v1"], since="2027-02-15T00:00:00Z")
+    assert asked == ["v1"] and [c.platform_comment_id for c in got] == ["c2"]  # older than `since`: already seen
+    c = got[0]
+    assert (c.text, c.author_name, c.author_id, c.platform_post_id) == ("Second", "Bo", "UCBo", "v1")
+
+
+async def test_youtube_reply_sent(connected):
+    from sma.publish.base import Comment
+    sent = {}
+
+    def api(req: httpx.Request) -> httpx.Response:
+        assert req.method == "POST" and req.url.path.endswith("/comments") and req.url.params["part"] == "snippet"
+        sent.update(json.loads(req.content))
+        return httpx.Response(200, json={"id": "r1"})
+
+    c = Comment("c2", "v1", "UCBo", "Bo", "Why?", "2027-03-01T10:00:00Z")
+    rid = await youtube.YouTubeAdapter(transport=httpx.MockTransport(api)).reply(7, c, "Because ice melts.")
+    assert rid == "r1" and sent == {"snippet": {"parentId": "c2", "textOriginal": "Because ice melts."}}
+
+
+async def test_the_channel_id_comes_with_its_figures(connected):
+    a = await youtube.YouTubeAdapter(transport=httpx.MockTransport(Stats(analytics=False))).account_metrics(7)
+    assert a.user_id == "UC1"
+
+
+async def test_a_video_with_comments_off_is_skipped(connected):
+    def api(req: httpx.Request) -> httpx.Response:
+        if req.url.params["videoId"] == "private1":
+            return httpx.Response(403, json={"error": {"code": 403, "errors": [{"reason": "commentsDisabled"}],
+                                                       "message": "The video has disabled comments."}})
+        return httpx.Response(200, json={"items": [thread("c9", "Hi", "Bo", "2027-03-01T10:00:00Z", video="v2")]})
+
+    got = await youtube.YouTubeAdapter(transport=httpx.MockTransport(api)).fetch_comments(7, ["private1", "v2"], since=None)
+    assert [c.platform_comment_id for c in got] == ["c9"]
+
+
+async def test_a_youtube_login_without_comment_permission_is_not_ok(connected):
+    secrets.set_account_token(7, json.dumps({"refresh_token": "r1", "access_token": "a1", "expires_at": time.time() + 3600,
+                                             "scope": "https://www.googleapis.com/auth/youtube.upload"}))
+    s = await youtube.YouTubeAdapter().check(7)
+    assert s.ok is False and "sign in again" in s.message.lower()

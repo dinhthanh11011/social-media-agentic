@@ -1,5 +1,6 @@
 """The adapter that needs no account: a folder with everything a person needs to post by phone."""
 import asyncio
+import logging
 import os
 import re
 import shutil
@@ -8,6 +9,7 @@ from pathlib import Path
 
 from .base import AccountStatus, Post, Published, tags
 
+log = logging.getLogger("sma.publish")
 AI_LABEL = "AI-generated: turn on the platform's AI-generated content label when you post this."
 
 
@@ -33,13 +35,16 @@ class FolderAdapter:
             d = d.with_name(f"{d.name} ({post.id})")  # another video with the same title on the same day
         d.mkdir(parents=True, exist_ok=True)
         (d / ".post").write_text(str(post.id))
-        for fmt, src in files.items():
-            shutil.copyfile(src, d / f"video-{fmt}.mp4")
+        for fmt, src in files.items():  # off the event loop: a big file must not stall the engine
+            await asyncio.to_thread(shutil.copyfile, src, d / f"video-{fmt}.mp4")
         first = files.get(post.format) or next(iter(files.values()))
         p = await asyncio.create_subprocess_exec(
             "ffmpeg", "-v", "error", "-y", "-ss", "0.4", "-i", str(first), "-frames:v", "1", "-q:v", "2",
-            str(d / "cover.jpg"), stdin=asyncio.subprocess.DEVNULL)
-        await p.wait()
+            str(d / "cover.jpg"), stdin=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+        _, err = await p.communicate()
+        if p.returncode:  # the post works without a cover; a half-written one would only mislead
+            (d / "cover.jpg").unlink(missing_ok=True)
+            log.warning("no cover for post %s: %s", post.id, err.decode(errors="replace")[:300])
         lines = [post.caption.rstrip(), "", tags(post.hashtags), "", AI_LABEL]
         if post.youtube_description:
             lines += ["", "--- YouTube ---", post.title, "", post.youtube_description]

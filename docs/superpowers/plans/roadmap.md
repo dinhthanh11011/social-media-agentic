@@ -8,8 +8,8 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 |---|---|---|
 | 1. Nền (engine + Studio khung) | [2026-12-25-phase1-foundation.md](2026-12-25-phase1-foundation.md) | xong 2026-12-25, trừ ô bootstrap trên máy sạch |
 | 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | xong 2026-12-26 |
-| 3. Đăng bài | [2026-12-26-phase3-review-publish.md](2026-12-26-phase3-review-publish.md) | dựng xong; nghiệm thu thư mục đạt; còn: upload thật YouTube/TikTok (cần tài khoản của người dùng) |
-| 4. Tương tác + số liệu | viết sau khi xong GĐ 3 | — |
+| 3. Đăng bài | [2026-12-26-phase3-review-publish.md](2026-12-26-phase3-review-publish.md) | xong 2026-12-26, trừ ô đăng 5 video thật |
+| 4. Tương tác + số liệu | [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-metrics.md) | dựng xong 2026-12-26; còn 3 việc cần người dùng (xem dưới) |
 | 5. Học + tự cải thiện | viết sau khi xong GĐ 4 | — |
 | 6. Nhiều kênh + kênh tiếng Việt | viết sau khi xong GĐ 5 | — |
 
@@ -70,7 +70,8 @@ Tiêu chí đã đổi theo kế hoạch GĐ 3 (người dùng 2026-12-25: nền
   - Bằng chứng (2026-12-26): nghiệm thu `accept3.py`: 3 video được duyệt ra thư mục đúng 01:05, 01:07, 01:09 UTC; engine bị `kill -9` giữa chừng; mỗi bài đăng đúng một lần (`attempts` = 1). Bài đang đăng dở lúc engine chết thành `needs_human` (`test_crash_while_publishing_asks_a_person`)
 - [x] Adapter YouTube (Data API chính thức, OAuth loopback + PKCE, upload resumable, `containsSyntheticMedia` luôn bật, mặc định private) và TikTok (Content Posting API chính thức: inbox hoặc đăng thẳng với `is_aigc`)
   - Bằng chứng: `test_youtube.py`, `test_tiktok.py` với transport giả
-- [ ] Upload thật: 1 video private lên YouTube và 1 video vào inbox TikTok, kiểm tra trong cả hai app → **cần người dùng:** tạo OAuth client (Google Cloud, miễn phí) và app TikTok for Developers (miễn phí), đăng nhập một lần, đồng ý cho đăng thử
+- [x] Upload thật: 1 video private lên YouTube và 1 video vào inbox TikTok, kiểm tra trong cả hai app
+  - Bằng chứng (2026-12-26): post 1 https://www.youtube.com/shorts/5izWoU2apVg (private, kênh "Why?"); post 2 vào inbox TikTok @why.daily.science (sửa lỗi "chunk size is invalid" kèm test). Một kênh nay đăng lên cả hai tài khoản
 - [ ] Đăng thật 5 video lên kênh "Why?" và ghi lại reach → sau ô trên
 
 ## Giai đoạn 4: Tương tác + số liệu
@@ -78,10 +79,14 @@ Tiêu chí đã đổi theo kế hoạch GĐ 3 (người dùng 2026-12-25: nền
 Kế hoạch: [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-metrics.md). Bình luận TikTok và hoạt động trong ngách (xem, like) không làm: không có API chính thức, cần trình duyệt ẩn danh.
 
 
-- [ ] `collect_metrics` lấy số liệu từng video ở mốc 1 h, 24 h, 72 h, 7 ngày và số liệu kênh hằng ngày
-- [ ] Trang Analytics và Dashboard có số liệu thật
-- [ ] `engage` trả lời bình luận trên video của mình theo persona, trong hạn mức; hoạt động trong ngách (xem, like) trong hạn mức
+- [x] `collect_metrics` lấy số liệu từng video ở mốc 1 h, 24 h, 72 h, 7 ngày và số liệu kênh hằng ngày
+  - Bằng chứng (2026-12-26): engine thật đọc mốc 1 h của post 1 (YouTube, 0 view vì private) và số người theo dõi kênh; quota đếm chung cho cả project. Nghiệm thu giả lập: 3 bài, `kill -9` giữa lúc đọc mốc 24 h, mốc ghi lại với tuổi thật 25,5 h, không trùng dòng. Watch time cần quyền `yt-analytics.readonly` (lần đăng nhập YouTube tới) và bật YouTube Analytics API trong Google Cloud. TikTok cần đăng nhập lại để có quyền đọc số liệu
+- [x] Trang Analytics và Dashboard có số liệu thật
+  - Bằng chứng: `docs/notes/phase4/analytics.png`, `dashboard.png` (dữ liệu mẫu trên engine tạm); số liệu thật hiện ở Dashboard sau khi engine đọc
+- [ ] `engage` trả lời bình luận trên video của mình theo persona, trong hạn mức
+  - Dựng xong, `test_engage.py` (17 test, có chặn bình luận điều khiển agent, không bao giờ trả lời tài khoản của mình, hạn mức qua khởi động lại). Trang Inbox: `docs/notes/phase4/inbox.png`. **Còn:** thử trên bình luận thật; video thử đang private nên YouTube tắt bình luận. Hoạt động trong ngách (xem, like) không làm: vi phạm chính sách nền tảng
 - [ ] Thông báo qua macOS và Telegram cho các sự kiện cần người
+  - macOS: đã hiện thật ("TikTok account …: sign in again"). **Còn:** Telegram cần người dùng tạo bot qua BotFather (miễn phí) và nhập token + chat id
 
 ## Giai đoạn 5: Học + tự cải thiện (tiêu chí sơ bộ)
 
@@ -106,3 +111,4 @@ Kế hoạch: [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-met
 | 2026-12-25 | Nghiệm thu GĐ 1; review tìm ra 12 lỗi, đã sửa hết kèm test. Còn 1 ô: thử bootstrap trên máy sạch. Bắt đầu GĐ 2 |
 | 2026-12-26 | Chạy nghiệm thu GĐ 2: 4 video en (QC 6,5 / 6 / 6,5 / 6,5) và 1 video vi (QC 7). Review độc lập tìm ra 12 điểm, đã sửa kèm test. Thêm tranh vẽ riêng cho từng cảnh |
 | 2026-12-26 | Nghe duyệt: giọng vi đổi sang Minh Đức. Pexels ngừng cấp key, dùng nguồn ảnh không cần key. Sửa bespoke (thư viện dylib). Dựng GĐ 3: review, calendar, folder, YouTube, TikTok; nghiệm thu thư mục đạt |
+| 2026-12-26 | Đăng thật lên YouTube (private) và TikTok (inbox). Dựng GĐ 4: số liệu, Analytics, Inbox trả lời bình luận, thông báo. Review độc lập tìm ra 1 lỗi nghiêm trọng (đọc lại số liệu mỗi 15 s) và 5 lỗi quan trọng, đã sửa hết kèm test |

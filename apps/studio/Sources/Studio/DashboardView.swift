@@ -5,6 +5,7 @@ import SwiftUI
 struct DashboardView: View {
     @Environment(AppModel.self) private var model
     @AppStorage("setupHidden") private var setupHidden = false
+    @State private var figures: [ChannelSummary] = []
 
     private var runs: [Run] { model.store.sortedRuns }
     private var needsUser: [Run] { runs.filter(\.status.needsUser) }
@@ -21,6 +22,9 @@ struct DashboardView: View {
                 }
                 .padding(.vertical, 6)
             }
+            if !figures.isEmpty {
+                Section("Channels") { ForEach(figures) { ChannelFigures(s: $0) } }
+            }
             if !setupDone && !setupHidden { setup }
             if !needsUser.isEmpty {
                 Section("Needs you") { ForEach(needsUser) { NeedsYouRow(run: $0) } }
@@ -33,6 +37,12 @@ struct DashboardView: View {
             }
         }
         .formStyle(.grouped)
+        .task {
+            while !Task.isCancelled {  // numbers change slowly: a minute is fresh enough
+                if let c = model.client, let f = try? await c.metricsSummary() { figures = f }
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { model.newRun = NewRunRequest() } label: { Label("New run", systemImage: "plus") }
@@ -110,5 +120,40 @@ private struct NeedsYouRow: View {
                     .help("Approve \(Naming.humanize(gate.stepId)) and continue")
             }
         }
+    }
+}
+
+/// Followers (with the week's change), views this month, videos in the making, and what the month cost.
+private struct ChannelFigures: View {
+    let s: ChannelSummary
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.channels.count > 1 { Text(s.name).font(.subheadline.weight(.semibold)) }
+            HStack(alignment: .top, spacing: 28) {
+                figure("Followers", s.followers.map { $0.formatted() } ?? "–", change)
+                figure("Views this month", s.viewsMonth.formatted(), nil)
+                figure("In the making", s.videosRunning.formatted(), nil)
+                figure("Cost this month", s.costMonthUsd.formatted(.currency(code: "USD")), nil)
+                Spacer()
+                Button("Analytics") { model.page = .analytics }.help("Followers over time and every video's numbers")
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    private var change: String? {
+        guard let c = s.followersChange7d, s.followers != nil else { return nil }
+        return c == 0 ? "no change this week" : "\(c > 0 ? "+" : "")\(c) this week"
+    }
+
+    private func figure(_ title: String, _ value: String, _ note: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(value).font(.title2.weight(.semibold)).monospacedDigit()
+            if let note { Text(note).font(.caption).foregroundStyle(.secondary) }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
