@@ -13,6 +13,7 @@ Facts you may use, and nothing beyond them:
 <<facts>>
 
 Length: <<min_words>> to <<max_words>> spoken words in all (<<min_seconds>> to <<max_seconds>> seconds). Aim for <<target_words>>.
-Scenes: 9 to 13. The first is the hook, the last is the close. Most scenes last 4 to 8 seconds; a scene is one picture on the screen.
+Scenes: 9 to 13. The first is the hook, the last is the close. Within the first sentence, say out loud the question a person would search
+for (TikTok and YouTube listen to the words and match them with searches). Most scenes last 4 to 8 seconds; a scene is one picture on the screen.
 
 <<feedback>>

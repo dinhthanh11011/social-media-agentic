@@ -99,8 +99,10 @@ class YouTubeAdapter:
             return AccountStatus(ok=False, message=str(e))
 
     def _metadata(self, post: Post) -> dict:
-        desc = fit(post.youtube_description or post.caption, [*post.credits, tags(post.hashtags)], 5000)
-        return {"snippet": {"title": post.title[:100], "description": desc, "categoryId": "27",
+        shorts = post.format == "9x16" and not any(h.lstrip("#").lower() == "shorts" for h in post.hashtags)
+        tail = tags([*post.hashtags, *(["Shorts"] if shorts else [])])  # #Shorts helps a vertical video into the Shorts shelf
+        desc = fit(post.youtube_description or post.caption, [*post.credits, tail], 5000)
+        return {"snippet": {"title": (post.youtube_title or post.title)[:100], "description": desc, "categoryId": "27",
                             "tags": [h.lstrip("#") for h in post.hashtags][:30]},
                 "status": {"privacyStatus": post.options.get("youtube_privacy", self.privacy), "selfDeclaredMadeForKids": False,
                            "containsSyntheticMedia": True}}  # the AI label is always on

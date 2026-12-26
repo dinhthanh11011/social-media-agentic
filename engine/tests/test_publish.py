@@ -203,3 +203,18 @@ async def test_the_licence_credits_reach_the_adapter(world):
     f.publish = spy
     await service(conn, f).tick(NOW)
     assert seen[0].credits == ["Music: M"]
+
+
+async def test_the_youtube_title_reaches_the_adapter(world):
+    conn, cid, pid = world
+    conn.execute("update content set youtube_title='Why is ice slippery? Not what you think' where id=?", (cid,))
+    seen = []
+    f = FakeAdapter()
+    orig = f.publish
+
+    async def spy(p, files):
+        seen.append(p)
+        return await orig(p, files)
+    f.publish = spy
+    await service(conn, f).tick(NOW)
+    assert seen[0].youtube_title == "Why is ice slippery? Not what you think" and seen[0].title == "Why is ice slippery?"

@@ -113,3 +113,10 @@ async def test_caption_post_fills_the_content_row(make_ctx, agent, conn):
 def test_hashtags_are_cleaned():
     assert step.clean_hashtags(["bonecondu\u00adction", "#Science", " space tag ", "#", "zero\u200bwidth", "science"]) == \
         ["#boneconduction", "#Science", "#spacetag", "#zerowidth"]
+
+
+async def test_the_searchable_youtube_title_is_kept(make_ctx, agent, conn):
+    agent.answers = [{"caption": "c", "hashtags": ["sea", "salt", "science"], "cover_text": "SALTY?",
+                      "youtube_title": "Why is the sea salty?", "youtube_description": "D"}]
+    await step.caption_post(make_ctx("caption_post", IN))
+    assert conn.execute("select youtube_title from content").fetchone()["youtube_title"] == "Why is the sea salty?"

@@ -223,4 +223,14 @@ async def test_long_description_keeps_its_credits(connected, clip):
     g = Google()
     await adapter(g).publish(post(youtube_description="y" * 6000 + "\n\nMusic: M", credits=["Music: M"]), {"9x16": clip})
     d = g.metadata["snippet"]["description"]
-    assert len(d) <= 5000 and "Music: M" in d and d.endswith("#ice #science")
+    assert len(d) <= 5000 and "Music: M" in d and d.endswith("#ice #science #Shorts")
+
+
+async def test_shorts_are_tagged_and_carry_the_search_title(connected, clip):
+    g = Google()
+    await adapter(g).publish(post(youtube_title="Why is ice slippery? The real reason"), {"9x16": clip})
+    sn = g.metadata["snippet"]
+    assert sn["title"] == "Why is ice slippery? The real reason" and sn["description"].endswith("#ice #science #Shorts")
+    g = Google()
+    await adapter(g).publish(post(format="16x9"), {"16x9": clip})
+    assert "#Shorts" not in g.metadata["snippet"]["description"] and g.metadata["snippet"]["title"] == "Why is ice slippery?"

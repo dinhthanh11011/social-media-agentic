@@ -14,6 +14,7 @@ class Post:
     caption: str  # the full text: caption, then the credits
     hashtags: list[str] = field(default_factory=list)
     youtube_description: str = ""
+    youtube_title: str = ""  # the question people type; YouTube's title when set
     format: str = "9x16"
     ai_label: bool = True
     scheduled_at: datetime | None = None

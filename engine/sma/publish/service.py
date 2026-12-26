@@ -50,7 +50,7 @@ class PublishService:
         if not claimed:
             return  # someone else has it
         p = self.conn.execute("select p.*, c.title, c.hashtags_json, c.videos_json, c.youtube_description, c.channel_id, "
-                              "c.credits_json "
+                              "c.credits_json, c.youtube_title "
                               "from post p join content c on c.id=p.content_id where p.id=?", (pid,)).fetchone()
         adapter = self.adapters.get(p["adapter"])
         try:
@@ -65,7 +65,7 @@ class PublishService:
             files = videos if adapter.key == "folder" else {fmt: videos[fmt]}
             post = Post(id=pid, content_id=p["content_id"], account_id=p["account_id"], title=p["title"] or "",
                         caption=p["caption"], hashtags=json.loads(p["hashtags_json"] or "[]"),
-                        youtube_description=p["youtube_description"] or "", format=fmt, ai_label=True,
+                        youtube_description=p["youtube_description"] or "", youtube_title=p["youtube_title"] or "", format=fmt, ai_label=True,
                         scheduled_at=datetime.fromisoformat(p["scheduled_at"]) if p["scheduled_at"] else None,
                         options=self._options(p["channel_id"]), credits=json.loads(p["credits_json"] or "[]"))
             res = await adapter.publish(post, files)
