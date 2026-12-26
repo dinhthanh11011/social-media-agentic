@@ -1,6 +1,6 @@
 # Phase 1 handoff — resume here
 
-Last update: 2026-12-26 08:30 (Asia/Ho_Chi_Minh). Branch: `phase1-foundation`. `main` holds spec + plans only.
+Last update: 2026-12-26 08:30 (Asia/Ho_Chi_Minh). Branch: `main` (phases 1–3 merged in PR #1, 2026-12-26; old branch deleted).
 
 ## How to resume ("làm tiếp")
 1. Read: spec `docs/superpowers/specs/2026-12-25-social-media-agentic-design.md`,
