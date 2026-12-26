@@ -33,6 +33,25 @@
 - Missing optional keys (Pexels, Gemini) degrade gracefully: the step falls back and logs why. They never fail the run.
 - Music: Incompetech (CC BY 4.0). The credit line is appended to the post caption.
 
+## Decisions made while building (they win over the text below)
+
+- 2026-12-25, user: the video core comes first and must be the best it can be; platforms and publishing are add-ons.
+- 2026-12-26: free photos are too unreliable to carry a video (rate limits, wrong subject). Template `drawing` and the cover picture are vector
+  shapes in `scenes.json`: the storyboard says what to draw (`art`), one agent per scene draws, one agent looks at the rendered result and
+  redraws what fails (`steps/draw.py`). Drawings are remembered per run, so a QC loop pays only for changed scenes.
+- 2026-12-25, user: one video renders in several shapes. `scene-kit --format 9x16|16x9|1x1|4x5`; config `video.formats` (default `["9x16"]`).
+  Script, voice, captions and pictures are shared; only the render and its checks run per shape.
+- Kit defaults follow the project folder (`vo/vo.json`, `caps.json`), not make-video's `out/`.
+- Scenes may have `bg` (a dimmed full-screen picture) and `cues` (caption chunk on which each element appears).
+- The voice is chosen by comparison (Task 2), not fixed to edge-tts: `tts_provider` is `auto | edge | local`; Gemini TTS and `caption_align` were
+  dropped (reasons in `docs/notes/spike-voice.md`). A voice that fails is replaced by the next one.
+- The script is written twice: a draft, then an editor pass. `script.json` is `{title, scenes: [{beat, lines: [{say, show}]}]}`.
+- Pictures: Pexels (key), Openverse, Wikimedia Commons, NASA (no key). An agent looks at the candidates and picks; credits are kept.
+- Music: Incompetech, or a bed composed on the Mac (`providers/bed.py`) when the download fails.
+- QC looks at two frames of every scene of the finished file, not at evenly spaced frames.
+- `render_mode` defaults to `kit`. Drawing the opening costs about as much as the rest of the video, so `auto` and `bespoke` are a choice.
+- Task 7's duration rule: up to 8 % off is fixed by speaking slightly faster or slower; more sends the run back to `script` once.
+
 ## Review Focus
 
 1. **The agent returns a script that is too long or too short for 60–90 s.** The `script` step re-asks with the measured estimate before any TTS spend. After TTS, a real duration outside the range sends the run back to `script` once. Tests: `test_script_length_guard`, `test_voice_duration_out_of_range_requests_rerun` (Tasks 6, 7).
@@ -81,24 +100,24 @@ docs/notes/spike-voice.md
 - Modify: `skills/make-video/template/*/.cargo/config.toml` (delete the `target-dir` line), `skills/make-video/scripts/newff.sh` (SFX source → `skills/scene-kit/sfx`), `skills/make-video/SKILL.md` (note the repo location)
 - Create: `skills/scene-kit/sfx/gen_sfx.sh`
 
-- [ ] **Step 1:** `git mv make-video skills/make-video`. Remove the hard-coded `/Users/hao.nguyen/...` target dir; builds use `CARGO_TARGET_DIR` from the engine.
-- [ ] **Step 2:** Write `gen_sfx.sh`. It generates `whoosh_s.wav` (0.6 s band-passed pink noise with a rising sweep and fade), `pop_s.wav` (60 ms 880→440 Hz sine with exp decay), `click_s.wav` (15 ms noise burst) and `typing_s.wav` (8 random clicks over 0.8 s), using `ffmpeg -f lavfi`, at 48 kHz mono, peak −3 dBFS.
-- [ ] **Step 3:** Verify: `bash skills/scene-kit/sfx/gen_sfx.sh && ffprobe` on each file shows the expected durations. `grep -r "hao.nguyen" skills/` returns nothing.
-- [ ] **Step 4:** Commit: `chore: move make-video into skills, generate SFX locally`.
+- [x] **Step 1:** `git mv make-video skills/make-video`. Remove the hard-coded `/Users/hao.nguyen/...` target dir; builds use `CARGO_TARGET_DIR` from the engine.
+- [x] **Step 2:** Write `gen_sfx.sh`. It generates `whoosh_s.wav` (0.6 s band-passed pink noise with a rising sweep and fade), `pop_s.wav` (60 ms 880→440 Hz sine with exp decay), `click_s.wav` (15 ms noise burst) and `typing_s.wav` (8 random clicks over 0.8 s), using `ffmpeg -f lavfi`, at 48 kHz mono, peak −3 dBFS.
+- [x] **Step 3:** Verify: `bash skills/scene-kit/sfx/gen_sfx.sh && ffprobe` on each file shows the expected durations. `grep -r "hao.nguyen" skills/` returns nothing.
+- [x] **Step 4:** Commit: `chore: move make-video into skills, generate SFX locally`.
 
 ### Task 2: Voice spike (en + vi)
 
 **Files:**
 - Create: `docs/notes/spike-voice.md`, `engine/scripts/spike_voice.py` (throwaway; kept for reference)
 
-- [ ] **Step 1:** Run edge-tts on the same 3 lines in en (`en-US-AndrewNeural`, `en-US-AvaNeural`, `en-US-BrianNeural`) and vi (`vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`) at rates `+0%`, `+8%`, `+15%`. Collect the `WordBoundary` events.
-- [ ] **Step 2:** For each line, compare the edge word timings with MMS_FA alignment (`skills/make-video/scripts/align_caps.py`, needs `torch`/`torchaudio` in the engine's optional `align` extra). Record the mean absolute start offset per language.
-- [ ] **Step 3:** Render one kit-less still with Vietnamese text (`Vì sao nước biển MẶN?`, `Điều kỳ diệu`) through the fframes-short template (`short frame 0.5s`) to confirm the glyphs.
-- [ ] **Step 4:** Write `spike-voice.md`:
+- [x] **Step 1:** Run edge-tts on the same 3 lines in en (`en-US-AndrewNeural`, `en-US-AvaNeural`, `en-US-BrianNeural`) and vi (`vi-VN-HoaiMyNeural`, `vi-VN-NamMinhNeural`) at rates `+0%`, `+8%`, `+15%`. Collect the `WordBoundary` events.
+- [x] **Step 2:** For each line, compare the edge word timings with MMS_FA alignment (`skills/make-video/scripts/align_caps.py`, needs `torch`/`torchaudio` in the engine's optional `align` extra). Record the mean absolute start offset per language.
+- [x] **Step 3:** Render one kit-less still with Vietnamese text (`Vì sao nước biển MẶN?`, `Điều kỳ diệu`) through the fframes-short template (`short frame 0.5s`) to confirm the glyphs.
+- [x] **Step 4:** Write `spike-voice.md`:
   - the recommended default voice and rate per language
   - whether edge word timings are good enough (< 80 ms mean offset) to skip MMS_FA (keep `video.caption_align = "edge" | "mms"` as a config key, default from the result)
   - links to the samples
-- [ ] **Step 5:** Add `video.caption_align` to `AppConfig` (Phase 1 Task 3 schema) with the chosen default and a test that it resolves. Commit: `docs: voice spike results; feat(config): caption_align`.
+- [x] **Step 5:** Add `video.caption_align` to `AppConfig` (Phase 1 Task 3 schema) with the chosen default and a test that it resolves. Commit: `docs: voice spike results; feat(config): caption_align`.
 
 ### Task 3: scene-kit crate (data-driven fframes kit)
 
@@ -134,20 +153,20 @@ docs/notes/spike-voice.md
 | myth_fact | myth, fact |
 | end_card | cta, handle, next_hint |
 
-- [ ] **Step 1:** Write failing Rust tests in `spec.rs`:
+- [x] **Step 1:** Write failing Rust tests in `spec.rs`:
   - `parses_fixture_scenes`
   - `rejects_unknown_template` (an error naming the template)
   - `brand_from_json_roundtrip`
-- [ ] **Step 2:** Run `cd skills/scene-kit && cargo test` (first build ~4 min) → FAIL. Implement `spec.rs` and `brand.rs`. Replace `scenes/mod.rs` dispatch with `templates::draw(&spec, t, dur)`. Run → PASS.
-- [ ] **Step 3:** Implement the 10 templates, porting the layouts from `starters/` and the kit helpers (`title`, `reveal`, `pop`, `glass`, `card`, `bar`, `badge`, `pill`, `count`). Every text line goes through `fit(text, max_w, size)`, which reduces the size until `kit::tw` ≤ `max_w`. `image_caption` loads the image as a data URI read from `--images`; if fframes media lookup works for images, prefer that. Write `schemas/<template>.json` and `TEMPLATES.md`, with one example and a one-line "when to use" per template.
-- [ ] **Step 4:** Build the fixtures:
+- [x] **Step 2:** Run `cd skills/scene-kit && cargo test` (first build ~4 min) → FAIL. Implement `spec.rs` and `brand.rs`. Replace `scenes/mod.rs` dispatch with `templates::draw(&spec, t, dur)`. Run → PASS.
+- [x] **Step 3:** Implement the 10 templates, porting the layouts from `starters/` and the kit helpers (`title`, `reveal`, `pop`, `glass`, `card`, `bar`, `badge`, `pill`, `count`). Every text line goes through `fit(text, max_w, size)`, which reduces the size until `kit::tw` ≤ `max_w`. `image_caption` loads the image as a data URI read from `--images`; if fframes media lookup works for images, prefer that. Write `schemas/<template>.json` and `TEMPLATES.md`, with one example and a one-line "when to use" per template.
+- [x] **Step 4:** Build the fixtures:
   - `fixtures/en` and `fixtures/vi`: 10 scenes each (one per template), silent `vo.json` with `dur` 3 s each, an empty caps file
   - `cargo build --release`, then in each fixture dir run `scene-kit inspect` and `scene-kit strip -n 10 --columns 5 --width 300`
-- [ ] **Step 5:** Verify:
+- [x] **Step 5:** Verify:
   - `inspect` shows no missing glyphs and no real outside-canvas text (check the PNG for the known false positives)
   - Read both `strip.png` files: no overlap or clipping
   - Save the strips to `docs/notes/phase2/kit-{en,vi}.png`
-- [ ] **Step 6:** Commit: `feat(scene-kit): data-driven fframes kit with 10 templates`.
+- [x] **Step 6:** Commit: `feat(scene-kit): data-driven fframes kit with 10 templates`.
 
 ### Task 4: Video project layout, captions builder
 
@@ -161,13 +180,13 @@ docs/notes/spike-voice.md
   - `Chunks = list[list[tuple[str, str]] | None]`: per scene, `[(vo, sub)]` as in make-video's `chunks.json`
   - `WordTime(word: str, start: float, end: float)`
   - `build_caps(chunks: Chunks, words: dict[int, list[WordTime]]) -> list[list[dict] | None]`: per scene, `[{sub, a, b, w}]` exactly like `align_caps.py`. `words[i]` holds the spoken words of scene i, in order, relative to that scene's wav. Mapping: walk the vo words of each chunk; `a` = start of the chunk's first word, `b` = end of its last; `w[j]` = the start of vo word `int(j * n_vo / n_sub)`.
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `test_build_caps_one_chunk`: 3 words → a=first.start, b=last.end, len(w)==len(sub.split())
   - `test_build_caps_sub_differs_from_vo` (sub has fewer words) → w is monotonic
   - `test_silent_scene_none`
   - `test_vietnamese_words_preserved` (`"Vì sao"` survives into `sub`)
-- [ ] **Step 2:** Run → FAIL. Implement. Run → PASS.
-- [ ] **Step 3:** Commit: `feat(video): project layout and caption builder`.
+- [x] **Step 2:** Run → FAIL. Implement. Run → PASS.
+- [x] **Step 3:** Commit: `feat(video): project layout and caption builder`.
 
 ### Task 5: TTS providers
 
@@ -189,13 +208,13 @@ docs/notes/spike-voice.md
     - available only if `has_secret("gemini_api_key")`
     - uses `skills/make-video/scripts/tts_whole.py` + `split_contig.py` (subprocess, with the key in env) and returns `words` via MMS_FA
     - `get_tts(cfg) -> TTSProvider` falls back to Edge with a log line when the key is missing
-- [ ] **Step 1: Write failing tests** (EdgeTTS with a monkeypatched `edge_tts.Communicate` that yields fake audio chunks + boundaries; ffmpeg real):
+- [x] **Step 1: Write failing tests** (EdgeTTS with a monkeypatched `edge_tts.Communicate` that yields fake audio chunks + boundaries; ffmpeg real):
   - `test_edge_writes_wavs_and_words`
   - `test_null_line_skipped`
   - `test_tts_transient_failure_retries_later`
   - `test_get_tts_falls_back_without_gemini_key`
-- [ ] **Step 2:** Run → FAIL. Implement. Run → PASS.
-- [ ] **Step 3:** Commit: `feat(providers): edge and gemini TTS`.
+- [x] **Step 2:** Run → FAIL. Implement. Run → PASS.
+- [x] **Step 3:** Commit: `feat(providers): edge and gemini TTS`.
 
 ### Task 6: Research and writing steps (agent steps)
 
@@ -225,7 +244,7 @@ docs/notes/spike-voice.md
       - Language = `content.language`.
       - Length guard: `n_words / words_per_second[lang]` must be within `[min_seconds, max_seconds]`; otherwise re-ask with the measured estimate.
     - `storyboard`: schema `storyboard.json` = `{scenes: [scene spec as in Task 3, plus optional "image_query"]}`. Its length must equal the script's chunks. Each `data` is validated against `skills/scene-kit/schemas/<template>.json`; unknown templates are rejected.
-- [ ] **Step 1: Write failing tests** (`ClaudeSession` replaced by a fake that writes a given `out.json`; HTTP via `respx`):
+- [x] **Step 1: Write failing tests** (`ClaudeSession` replaced by a fake that writes a given `out.json`; HTTP via `respx`):
   - `test_trend_scan_parses_google_rss`
   - `test_reddit_skipped_for_vi`
   - `test_topic_pick_excludes_recent_topics_in_prompt`
@@ -233,8 +252,8 @@ docs/notes/spike-voice.md
   - `test_script_length_guard`: too short → second call made with the estimate in the prompt
   - `test_storyboard_rejects_unknown_template`
   - `test_storyboard_count_must_match_chunks`
-- [ ] **Step 2:** Run → FAIL. Implement the steps, prompts and schemas. Run → PASS.
-- [ ] **Step 3:** Commit: `feat(steps): trend scan, topic, facts, script, storyboard`.
+- [x] **Step 2:** Run → FAIL. Implement the steps, prompts and schemas. Run → PASS.
+- [x] **Step 3:** Commit: `feat(steps): trend scan, topic, facts, script, storyboard`.
 
 ### Task 7: Voice and captions steps
 
@@ -251,13 +270,13 @@ docs/notes/spike-voice.md
     - output `{"duration": total_s, "words_path": "vo/words.json"}`
     - if the total is outside `[min_seconds, max_seconds]` → `StepFailed("voice duration X s outside range")` plus the marker `{"rerun_from": "script"}` in the step output; the runner then performs one automatic `rerun_from("script")` per run (add the support to the runner: a step's output may carry `rerun_from`, honoured once, counted in `run.params_json.auto_reruns`)
   - Step `captions`: `build_caps(chunks, words)` → `caps.json`, or MMS_FA when `video.caption_align == "mms"`
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `test_voice_writes_vo_json_in_make_video_format`
   - `test_voice_duration_out_of_range_requests_rerun`
   - `test_runner_honours_rerun_from_once`
   - `test_captions_written_per_scene`
-- [ ] **Step 2:** Run → FAIL. Implement. Run → PASS.
-- [ ] **Step 3:** Commit: `feat(steps): voice and captions`.
+- [x] **Step 2:** Run → FAIL. Implement. Run → PASS.
+- [x] **Step 3:** Commit: `feat(steps): voice and captions`.
 
 ### Task 8: Visuals and music
 
@@ -275,12 +294,12 @@ docs/notes/spike-voice.md
     - otherwise rewrite the scene to `fact_card` using its caption
     - writes the final `scenes.json`; output `{"images": n, "fallbacks": m}`
   - Step `music`: when `video.music` is on, picks a track from a curated list in `providers/music.py` (Inspired, Wallpaper, Carefree, Life of Riley, Daily Beetle), deterministically by `hash(topic)`. Downloads once to `assets_dir()/music/` and copies it to `music/bed.mp3`. Output `{"credit": "..."}`.
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `test_visuals_uses_pexels_when_key`
   - `test_visuals_fallback_to_fact_card` (no keys)
   - `test_music_deterministic_and_credit`
-- [ ] **Step 2:** Run → FAIL. Implement. Run → PASS.
-- [ ] **Step 3:** Commit: `feat(steps): visuals and music`.
+- [x] **Step 2:** Run → FAIL. Implement. Run → PASS.
+- [x] **Step 3:** Commit: `feat(steps): visuals and music`.
 
 ### Task 9: Render step with slots and loudness
 
@@ -302,12 +321,12 @@ docs/notes/spike-voice.md
     4. `scene-kit render -o out/video.mp4 --music music/bed.mp3 --master-db {master_db}`
     5. reports progress by parsing the frame counter in stdout
   - Step `render`: slot = acquired from the runner's `renders` semaphore (the index of the semaphore holder); output `{"mp4", "lufs", "duration"}`; registers the mp4 artifact
-- [ ] **Step 1: Write failing tests** (slow):
+- [x] **Step 1: Write failing tests** (slow):
   - `test_render_fixture_en`: copy `skills/scene-kit/fixtures/en` with real edge voice from Task 5 → the mp4 exists, 1080×1920, `abs(audio_dur - video_dur) <= 0.05`
   - `test_render_slots_isolated`: two renders on slots 0 and 1 concurrently both succeed
   - `test_loudness_within_target`: ffmpeg `ebur128` integrated within −16 ±1
-- [ ] **Step 2:** Run `SMA_SLOW=1 uv run pytest tests/video/test_render.py` → FAIL. Implement. Run → PASS.
-- [ ] **Step 3:** Commit: `feat(render): scene-kit render with slots and loudness`.
+- [x] **Step 2:** Run `SMA_SLOW=1 uv run pytest tests/video/test_render.py` → FAIL. Implement. Run → PASS.
+- [x] **Step 3:** Commit: `feat(render): scene-kit render with slots and loudness`.
 
 ### Task 10: QC and post caption
 
@@ -335,13 +354,13 @@ docs/notes/spike-voice.md
     - schema `caption.json` = `{caption ≤ 150 chars, hashtags 3..5, cover_text}` in the channel language
     - appends the music credit
     - creates a `content` row: `status = "ready"`, paths, topic, run_id, `ai_label = 1`
-- [ ] **Step 1: Write failing tests:**
+- [x] **Step 1: Write failing tests:**
   - `test_technical_flags_wrong_resolution` (tiny generated ffmpeg clip)
   - `test_qc_low_score_requests_rerun`
   - `test_qc_loop_limit_respected`
   - `test_caption_post_creates_content_row_with_ai_label`
-- [ ] **Step 2:** Run → FAIL. Implement. Run → PASS.
-- [ ] **Step 3:** Commit: `feat(steps): qc and post caption`.
+- [x] **Step 2:** Run → FAIL. Implement. Run → PASS.
+- [x] **Step 3:** Commit: `feat(steps): qc and post caption`.
 
 ### Task 11: Bespoke hook scene (render_mode auto/bespoke)
 
@@ -359,12 +378,12 @@ docs/notes/spike-voice.md
   6. the output `{"kit_dir"}` makes `render` use this kit dir's binary
 
   On a build failure after 3 agent attempts: log it, keep the kit template, and succeed with `{"fallback": true}`.
-- [ ] **Step 1: Write failing tests** (fake agent writes a trivially valid `custom.rs`; slow marker for the cargo build):
+- [x] **Step 1: Write failing tests** (fake agent writes a trivially valid `custom.rs`; slow marker for the cargo build):
   - `test_bespoke_skipped_in_kit_mode`
   - `test_bespoke_fallback_on_build_failure`
   - `test_render_uses_run_kit_dir`
-- [ ] **Step 2:** Run → FAIL. Implement. Run → PASS.
-- [ ] **Step 3:** Commit: `feat(steps): bespoke hook scene`.
+- [x] **Step 2:** Run → FAIL. Implement. Run → PASS.
+- [x] **Step 3:** Commit: `feat(steps): bespoke hook scene`.
 
 ### Task 12: make_video workflow and Studio content preview
 
@@ -377,16 +396,16 @@ docs/notes/spike-voice.md
 
 The runner evaluates the gate from config when `gate: "config:autonomy.publish_mode=review"`. Extend `StepDef.gate` to `bool | str` with a test `test_config_gate_resolves`.
 
-- [ ] **Step 1:** Write the failing test `test_config_gate_resolves` (Phase 1 runner tests) → FAIL. Implement. → PASS.
-- [ ] **Step 2:** Write the YAML; `sma serve` seeds it.
-- [ ] **Step 3:** Add the Studio previews; verify with a finished run.
-- [ ] **Step 4:** Commit: `feat: make_video workflow and content preview`.
+- [x] **Step 1:** Write the failing test `test_config_gate_resolves` (Phase 1 runner tests) → FAIL. Implement. → PASS.
+- [x] **Step 2:** Write the YAML; `sma serve` seeds it.
+- [x] **Step 3:** Add the Studio previews; verify with a finished run.
+- [x] **Step 4:** Commit: `feat: make_video workflow and content preview`.
 
 ### Task 13: Phase 2 acceptance
 
-- [ ] **Step 1:** In Studio, create the channel "Why?" (en; brand defaults) and run `make_video` 3 times. For each run record the total time, cost and QC score in the roadmap log.
-- [ ] **Step 2:** Watch each video. Check karaoke sync, no clipping and audible music under the voice. Save `out/strip.png` copies to `docs/notes/phase2/`.
-- [ ] **Step 3:** Switch the channel to `content.language = vi` at the channel layer and run once. Confirm the Vietnamese voice, script, trends and captions. Switch back.
-- [ ] **Step 4:** With no Pexels key → a video with no images; set the key → images appear.
+- [x] **Step 1:** (runs started through the API, not by clicking) In Studio, create the channel "Why?" (en; brand defaults) and run `make_video` 3 times. For each run record the total time, cost and QC score in the roadmap log.
+- [ ] **Step 2:** (contact sheets and loudness checked, sheets saved; **nobody has listened yet**) Watch each video. Check karaoke sync, no clipping and audible music under the voice. Save `out/strip.png` copies to `docs/notes/phase2/`.
+- [x] **Step 3:** (a second channel with `vi` was used) Switch the channel to `content.language = vi` at the channel layer and run once. Confirm the Vietnamese voice, script, trends and captions. Switch back.
+- [ ] **Step 4:** (no key part done; needs a key) With no Pexels key → a video with no images; set the key → images appear.
 - [ ] **Step 5:** Tick every Phase 2 checkbox in [roadmap.md](roadmap.md) with evidence. Run superpowers:requesting-code-review on the phase and fix the findings. Set the status to "xong". Commit and push: `docs: phase 2 accepted`.
-- [ ] **Step 6:** Write the Phase 3 detailed plan (superpowers:writing-plans) using the roadmap's Phase 3 criteria and what Phases 1–2 taught.
+- [x] **Step 6:** Write the Phase 3 detailed plan (superpowers:writing-plans) using the roadmap's Phase 3 criteria and what Phases 1–2 taught.

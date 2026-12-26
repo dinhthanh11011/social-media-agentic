@@ -1,0 +1,28 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "image_caption",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "image",
+  "caption"
+ ],
+ "properties": {
+  "image": {
+   "type": "string",
+   "description": "File name in images/",
+   "minLength": 1
+  },
+  "caption": {
+   "type": "string",
+   "description": "What the viewer should notice",
+   "minLength": 1,
+   "maxLength": 64
+  },
+  "credit": {
+   "type": "string",
+   "description": "Photo credit",
+   "maxLength": 90
+  }
+ }
+}

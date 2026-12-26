@@ -1,0 +1,29 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "list_3",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "title",
+  "items"
+ ],
+ "properties": {
+  "title": {
+   "type": "string",
+   "description": "What the list is about",
+   "minLength": 1,
+   "maxLength": 40
+  },
+  "items": {
+   "type": "array",
+   "minItems": 2,
+   "maxItems": 4,
+   "items": {
+    "type": "string",
+    "description": "One point",
+    "minLength": 1,
+    "maxLength": 56
+   }
+  }
+ }
+}

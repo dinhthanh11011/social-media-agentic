@@ -1,0 +1,24 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "myth_fact",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "myth",
+  "fact"
+ ],
+ "properties": {
+  "myth": {
+   "type": "string",
+   "description": "What people wrongly believe",
+   "minLength": 1,
+   "maxLength": 70
+  },
+  "fact": {
+   "type": "string",
+   "description": "What is true",
+   "minLength": 1,
+   "maxLength": 90
+  }
+ }
+}

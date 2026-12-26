@@ -1,0 +1,59 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "title": "fact_card",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "title",
+  "body"
+ ],
+ "properties": {
+  "kicker": {
+   "type": "string",
+   "description": "Small line above the title",
+   "maxLength": 30
+  },
+  "title": {
+   "type": "string",
+   "description": "The idea in a few words",
+   "minLength": 1,
+   "maxLength": 44
+  },
+  "body": {
+   "type": "string",
+   "description": "One short sentence that explains it",
+   "minLength": 1,
+   "maxLength": 110
+  },
+  "icon": {
+   "type": "string",
+   "enum": [
+    "none",
+    "bolt",
+    "atom",
+    "leaf",
+    "globe",
+    "brain",
+    "clock",
+    "heart",
+    "drop",
+    "eye",
+    "moon",
+    "sun",
+    "flame",
+    "snow",
+    "thermometer",
+    "flask",
+    "house",
+    "paw",
+    "cup",
+    "ear",
+    "wave",
+    "tree",
+    "phone",
+    "star"
+   ],
+   "description": "Line icon that fits the subject; none = the channel logo (hook) or no icon."
+  }
+ }
+}

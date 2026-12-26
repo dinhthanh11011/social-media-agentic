@@ -1,0 +1,2 @@
+# Set CARGO_TARGET_DIR to one shared folder outside the project: the ~4 min first build (Skia, ffmpeg, deps) happens
+# once, a new project then only compiles its own crate (~15 s). Two projects built at once overwrite each other's binary.

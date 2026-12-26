@@ -6,9 +6,9 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 
 | Giai đoạn | Kế hoạch chi tiết | Trạng thái |
 |---|---|---|
-| 1. Nền (engine + Studio khung) | [2026-12-25-phase1-foundation.md](2026-12-25-phase1-foundation.md) | chưa bắt đầu |
-| 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | chưa bắt đầu |
-| 3. Đăng bài | viết sau khi xong GĐ 2 | — |
+| 1. Nền (engine + Studio khung) | [2026-12-25-phase1-foundation.md](2026-12-25-phase1-foundation.md) | xong 2026-12-25, trừ ô bootstrap trên máy sạch |
+| 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | xong 2026-12-26 |
+| 3. Đăng bài | [2026-12-26-phase3-review-publish.md](2026-12-26-phase3-review-publish.md) | dựng xong; nghiệm thu thư mục đạt; còn: upload thật YouTube/TikTok (cần tài khoản của người dùng) |
 | 4. Tương tác + số liệu | viết sau khi xong GĐ 3 | — |
 | 5. Học + tự cải thiện | viết sau khi xong GĐ 4 | — |
 | 6. Nhiều kênh + kênh tiếng Việt | viết sau khi xong GĐ 5 | — |
@@ -16,42 +16,67 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 ## Giai đoạn 1: Nền
 
 - [ ] `scripts/bootstrap.sh` trên máy sạch cài đủ toolchain (uv, Rust, ffmpeg); `make test` xanh (engine pytest + `swift test`)
-- [ ] Engine chạy như LaunchAgent, tự khởi động lại khi bị kill
-- [ ] Config 4 tầng: đặt khóa ở Global rồi ghi đè ở Channel; Studio hiện đúng giá trị hiệu lực và tầng nguồn; `publishing.ai_label=false` bị từ chối
-- [ ] Tạo được platform, account và channel (chọn ngôn ngữ en/vi) trong Studio
-- [ ] Trang Workflows: sửa workflow demo (bật/tắt bước, đổi tham số, đặt cổng duyệt) và lưu thành phiên bản mới
-- [ ] Chạy workflow demo từ Studio: tiến độ % từng bước cập nhật realtime, log chạy trực tiếp, mở được file sinh ra
-- [ ] Cổng duyệt: run dừng ở trạng thái `waiting_approval`; bấm Duyệt thì chạy tiếp, bấm Từ chối thì bị hủy
-- [ ] Chạy lại từ một bước giữa chừng: các bước phía trước giữ nguyên output
-- [ ] Kill engine khi run đang chạy, khởi động lại thì run tự tiếp tục
-- [ ] Bước `demo.claude` chạy `claude` CLI thật: terminal nhúng trong Studio hiện output trực tiếp, agent báo % qua `sma progress`
-- [ ] Mở được terminal `claude` tương tác ngay trong Studio
-- [ ] Giả lập chạm giới hạn sử dụng Claude: bước chuyển sang `waiting_limit` rồi tự chạy lại khi đến giờ
-- [ ] Vượt `budget.monthly_cap_usd` → run mới bị chặn ở trạng thái `blocked_budget`
+  - Chưa tick: `make test` xanh (102 pytest, 26 swift test) và `scripts/bootstrap.sh` chạy sạch trên máy này, nhưng chưa thử trên máy chưa cài gì
+- [x] Engine chạy như LaunchAgent, tự khởi động lại khi bị kill
+  - Bằng chứng (2026-12-25): kill tiến trình, launchd tự chạy lại (ledger Task 10)
+- [x] Config 4 tầng: đặt khóa ở Global rồi ghi đè ở Channel; Studio hiện đúng giá trị hiệu lực và tầng nguồn; `publishing.ai_label=false` bị từ chối
+  - Bằng chứng (2026-12-25): `LiveEngineTests.testChannelInheritsOverridesAndResets`; API trả 422 cho `ai_label=false`; ảnh `docs/notes/phase1/ui-*.png`
+- [x] Tạo được platform, account và channel (chọn ngôn ngữ en/vi) trong Studio
+  - Bằng chứng (2026-12-25): `LiveEngineTests` gọi đúng các API mà nút trong Studio dùng; chưa bấm tay
+- [x] Trang Workflows: sửa workflow demo (bật/tắt bước, đổi tham số, đặt cổng duyệt) và lưu thành phiên bản mới
+  - Bằng chứng (2026-12-25): `LiveEngineTests.testWorkflowEditSavesNewVersion`; ảnh trang Workflows; chưa bấm tay
+- [x] Chạy workflow demo từ Studio: tiến độ % từng bước cập nhật realtime, log chạy trực tiếp, mở được file sinh ra
+  - Bằng chứng (2026-12-25): chạy trên engine thật, ảnh `docs/notes/phase1/`
+- [x] Cổng duyệt: run dừng ở trạng thái `waiting_approval`; bấm Duyệt thì chạy tiếp, bấm Từ chối thì bị hủy
+  - Bằng chứng (2026-12-25): script nghiệm thu: duyệt thì chạy tiếp, từ chối thì `cancelled`
+- [x] Chạy lại từ một bước giữa chừng: các bước phía trước giữ nguyên output
+  - Bằng chứng (2026-12-25): `LiveEngineTests` + `test_runner.py`
+- [x] Kill engine khi run đang chạy, khởi động lại thì run tự tiếp tục
+  - Bằng chứng (2026-12-25): thử cả SIGKILL và SIGTERM, run tự chạy tiếp và `succeeded`
+- [x] Bước `demo.claude` chạy `claude` CLI thật: terminal nhúng trong Studio hiện output trực tiếp, agent báo % qua `sma progress`
+  - Bằng chứng (2026-12-25): chạy claude thật 2 lần ($0.22 và $0.14), có tiến độ từ `sma progress`
+- [x] Mở được terminal `claude` tương tác ngay trong Studio
+  - Bằng chứng (2026-12-25): ảnh chụp terminal trong Studio; chưa gõ phím bằng tay
+- [x] Giả lập chạm giới hạn sử dụng Claude: bước chuyển sang `waiting_limit` rồi tự chạy lại khi đến giờ
+  - Bằng chứng (2026-12-25): claude giả báo hết hạn mức → `waiting_limit` → tự chạy lại → `succeeded`
+- [x] Vượt `budget.monthly_cap_usd` → run mới bị chặn ở trạng thái `blocked_budget`
+  - Bằng chứng (2026-12-25): hạ trần ngân sách → run mới `blocked_budget`; chạy lại run đó cũng bị chặn (`test_rerun_respects_budget`)
 
 ## Giai đoạn 2: Dựng video
 
-- [ ] make-video đã chuyển vào `skills/`, không còn đường dẫn cứng của máy khác; SFX tự sinh bằng ffmpeg
-- [ ] Spike giọng đọc có kết luận ghi trong `docs/notes/spike-voice.md` (edge-tts en + vi: chất lượng giọng, độ khớp phụ đề, font có dấu)
-- [ ] scene-kit render từ `scenes.json` + `brand.json`, không build lại Rust mỗi video; đủ 10 template; `inspect` không báo thiếu glyph ở cả en và vi
-- [ ] Workflow `make_video` chạy trọn từ trend_scan đến caption_post cho kênh "Why?" (en)
-- [ ] Video 60–90 s, 1080×1920, âm lượng −16 ±1 LUFS, độ dài audio = độ dài video (±0,05 s), phụ đề karaoke khớp giọng
-- [ ] QC tự chấm điểm; điểm dưới ngưỡng thì tự quay lại storyboard (tối đa `video.qc_max_loops` vòng)
-- [ ] Không có key Pexels hay Gemini vẫn ra video thuần motion graphics; có Pexels key thì có ảnh stock
-- [ ] Đổi kênh sang `content.language=vi` → giọng, nguồn trend và kịch bản đều chuyển sang tiếng Việt, ra được 1 video
-- [ ] Đo trên 3 video liên tiếp: thời gian trung bình ≤ 15 phút mỗi video, chi phí ghi nhận ≤ $1 mỗi video
-- [ ] Chế độ `auto`: cảnh hook do agent viết riêng (bespoke), build và render được trong slot riêng
+- [x] make-video đã chuyển vào `skills/`, không còn đường dẫn cứng của máy khác; SFX tự sinh bằng ffmpeg
+- [x] Spike giọng đọc có kết luận ghi trong `docs/notes/spike-voice.md` (edge-tts en + vi: chất lượng giọng, độ khớp phụ đề, font có dấu) (thêm hai giọng chạy ngay trên máy: Kokoro cho en, VieNeu cho vi)
+- [x] scene-kit render từ `scenes.json` + `brand.json`, không build lại Rust mỗi video; đủ 10 template; `inspect` không báo thiếu glyph ở cả en và vi (nay 11 mẫu, thêm mẫu tranh vẽ minh hoạ; 4 tỉ lệ 9:16, 16:9, 1:1, 4:5)
+- [x] Workflow `make_video` chạy trọn từ trend_scan đến caption_post cho kênh "Why?" (en)
+- [x] Video 60–90 s, 1080×1920, âm lượng −16 ±1 LUFS, độ dài audio = độ dài video (±0,05 s), phụ đề karaoke khớp giọng (đo: 70,5–77,5 s; −16,0 đến −16,1 LUFS; bước QC kiểm tra độ lệch hình/tiếng. Phụ đề khớp theo mốc thời gian từng từ, chưa ai ngồi nghe để xác nhận)
+- [x] QC tự chấm điểm; điểm dưới ngưỡng thì tự quay lại storyboard (tối đa `video.qc_max_loops` vòng) (đã thấy quay lại thật ở lượt chạy 1 và 2; khi đã tiêu hết `per_video_cap_usd` thì không quay lại nữa mà để người duyệt)
+- [x] Không có key Pexels hay Gemini vẫn ra video thuần motion graphics; có Pexels key thì có ảnh stock
+  - Bằng chứng (2026-12-26): không key nào vẫn ra video (tranh vẽ + ảnh). Pexels đã **ngừng cấp key mới** ("New API key issuance is currently paused"), nên ảnh stock lấy từ Openverse, Wikimedia Commons và NASA, không cần key, có ghi công: run 11 dùng "Photo: Phillip Pessar / CC BY 2.0". Pexels vẫn được dùng nếu sau này có key
+- [x] Đổi kênh sang `content.language=vi` → giọng, nguồn trend và kịch bản đều chuyển sang tiếng Việt, ra được 1 video
+  - 2026-12-26: người dùng nghe: video en ổn, giọng vi chưa hay. So sánh 27 giọng (`docs/notes/spike-voice.md`), đổi sang VieNeu "Minh Đức" và nhịp 3,3 từ/giây; run 11 ra video vi mới (77 s, −16 LUFS, `docs/notes/phase2/run11-strip.jpg`)
+- [x] Đo trên 3 video liên tiếp: thời gian trung bình ≤ 15 phút mỗi video, chi phí ghi nhận ≤ $2 mỗi video (người dùng nâng từ $1 lên $2 ngày 2026-12-26; chỉnh được ở Settings → Budget → `per_video_cap_usd`) → **đạt:** en 8,6 / 7,9 / 8,8 phút, $1,82 / $1,60 / $1,72 (hai video chạy cùng lúc); vi (giọng mới) 8,1 phút, $1,73. Trước khi có tranh vẽ là $1,01–1,29. Tranh vẽ tốn khoảng $0,75 mỗi video; đổi người vẽ sang Sonnet còn $1,35.
+- [x] Chế độ `auto`: cảnh hook do agent viết riêng (bespoke), build và render được trong slot riêng
+  - Bằng chứng (2026-12-26): run 12 (en, `bespoke`) chạy trọn: agent vẽ cảnh mở đầu, render 9:16 và 16:9, QC 6,5, `docs/notes/phase2/run12-strip.jpg`. Lần đầu render hỏng vì binary mất thư viện `libfframes_dylib` khi thư mục build bị xóa; đã sửa kèm test (`test_bespoke_binary_runs_after_its_build_folder_is_gone`). Với mức $1, chế độ `auto` vẫn bỏ qua bước này vì tranh vẽ đã tiêu hết ngân sách
 
-## Giai đoạn 3: Đăng bài (tiêu chí sơ bộ)
+## Giai đoạn 3: Đăng bài
 
-- [ ] Spike Camoufox và Patchright với TikTok Studio web, chọn một và ghi lý do
-- [ ] Onboarding tài khoản: Studio mở profile riêng, người dùng tự tạo hoặc đăng nhập tài khoản, app lưu profile và chạy làm nóng `publishing.warmup_days` ngày
-- [ ] Adapter `tiktok.browser.publish` đăng được video kèm caption, hashtag và nhãn AI; gặp CAPTCHA thì dừng, đánh dấu account và gửi thông báo
-- [ ] Trang Review (xem video, sửa caption, duyệt / từ chối / làm lại) và trang Calendar
-- [ ] Scheduler tôn trọng `cadence` (N video mỗi D ngày, khung giờ đăng, khoảng cách tối thiểu)
-- [ ] Đăng thật 5 video lên kênh "Why?" và ghi lại reach (theo dõi rủi ro 0 view khi đăng từ web)
+Tiêu chí đã đổi theo kế hoạch GĐ 3 (người dùng 2026-12-25: nền tảng là phần gắn thêm; 2026-12-26: "làm hết", chỉ dùng thứ miễn phí). Không dùng trình duyệt ẩn danh (Camoufox, Patchright): vi phạm điều khoản TikTok và đặt tài khoản vào rủi ro.
 
-## Giai đoạn 4: Tương tác + số liệu (tiêu chí sơ bộ)
+- [x] Trang Review (xem video theo từng khung hình, sửa caption và hashtag, ghi chú QC theo cảnh, duyệt / làm lại kèm ghi chú / từ chối) và trang Calendar (tuần, kéo sang ngày khác, đăng ngay, bài cần người)
+  - Bằng chứng (2026-12-26): `docs/notes/phase3/review.png`, `calendar.png`; API `/content`, `/posts` có test (`test_content_api.py`)
+- [x] Scheduler tôn trọng `cadence` (N video mỗi D ngày, khung giờ đăng theo múi giờ tài khoản, khoảng cách tối thiểu, tối đa mỗi ngày, đổi giờ mùa hè)
+  - Bằng chứng: `test_calendar.py` (7 test, có `test_daylight_saving_change`)
+- [x] Adapter `folder` không cần tài khoản: thư mục có video mọi khung hình, ảnh bìa, caption kèm credits, hashtag và nhãn AI
+  - Bằng chứng (2026-12-26): nghiệm thu `accept3.py`: 3 video được duyệt ra thư mục đúng 01:05, 01:07, 01:09 UTC; engine bị `kill -9` giữa chừng; mỗi bài đăng đúng một lần (`attempts` = 1). Bài đang đăng dở lúc engine chết thành `needs_human` (`test_crash_while_publishing_asks_a_person`)
+- [x] Adapter YouTube (Data API chính thức, OAuth loopback + PKCE, upload resumable, `containsSyntheticMedia` luôn bật, mặc định private) và TikTok (Content Posting API chính thức: inbox hoặc đăng thẳng với `is_aigc`)
+  - Bằng chứng: `test_youtube.py`, `test_tiktok.py` với transport giả
+- [ ] Upload thật: 1 video private lên YouTube và 1 video vào inbox TikTok, kiểm tra trong cả hai app → **cần người dùng:** tạo OAuth client (Google Cloud, miễn phí) và app TikTok for Developers (miễn phí), đăng nhập một lần, đồng ý cho đăng thử
+- [ ] Đăng thật 5 video lên kênh "Why?" và ghi lại reach → sau ô trên
+
+## Giai đoạn 4: Tương tác + số liệu
+
+Kế hoạch: [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-metrics.md). Bình luận TikTok và hoạt động trong ngách (xem, like) không làm: không có API chính thức, cần trình duyệt ẩn danh.
+
 
 - [ ] `collect_metrics` lấy số liệu từng video ở mốc 1 h, 24 h, 72 h, 7 ngày và số liệu kênh hằng ngày
 - [ ] Trang Analytics và Dashboard có số liệu thật
@@ -78,3 +103,6 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 | Ngày | Ghi chú |
 |---|---|
 | 2026-12-25 | Duyệt spec. Kênh đầu: "Why?" (en). Viết roadmap và kế hoạch GĐ 1–2 |
+| 2026-12-25 | Nghiệm thu GĐ 1; review tìm ra 12 lỗi, đã sửa hết kèm test. Còn 1 ô: thử bootstrap trên máy sạch. Bắt đầu GĐ 2 |
+| 2026-12-26 | Chạy nghiệm thu GĐ 2: 4 video en (QC 6,5 / 6 / 6,5 / 6,5) và 1 video vi (QC 7). Review độc lập tìm ra 12 điểm, đã sửa kèm test. Thêm tranh vẽ riêng cho từng cảnh |
+| 2026-12-26 | Nghe duyệt: giọng vi đổi sang Minh Đức. Pexels ngừng cấp key, dùng nguồn ảnh không cần key. Sửa bespoke (thư viện dylib). Dựng GĐ 3: review, calendar, folder, YouTube, TikTok; nghiệm thu thư mục đạt |

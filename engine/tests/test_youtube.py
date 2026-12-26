@@ -1,0 +1,226 @@
+import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import httpx
+import pytest
+
+from sma import secrets
+from sma.publish import youtube
+from sma.publish.base import NeedsHuman, Post
+from sma.workflow.errors import RetryLater
+
+SESSION = "https://www.googleapis.com/upload/youtube/v3/videos?upload_id=abc"
+
+
+@pytest.fixture
+def connected():
+    secrets.set_secret("youtube_client", json.dumps({"client_id": "cid", "client_secret": "sec"}))
+    secrets.set_account_token(7, json.dumps({"refresh_token": "r1", "access_token": "a1", "expires_at": time.time() + 3600}))
+
+
+@pytest.fixture
+def clip(tmp_path) -> Path:
+    p = tmp_path / "video.mp4"
+    p.write_bytes(bytes(range(256)) * 4096)  # 1 MiB
+    return p
+
+
+def post(**k) -> Post:
+    return Post(**({"id": 1, "content_id": 1, "account_id": 7, "title": "Why is ice slippery?", "caption": "Ice melts.\nMusic: M",
+                    "hashtags": ["#ice", "#science"], "youtube_description": "Long text.\n\nMusic: M", "format": "9x16"} | k))
+
+
+class Google:
+    """A fake of the parts of Google's API the adapter uses."""
+
+    def __init__(self, drop_after: int | None = None, upload_error: tuple[int, str] | None = None):
+        self.received = bytearray()
+        self.calls: list[httpx.Request] = []
+        self.metadata: dict | None = None
+        self.drop_after, self.upload_error, self.dropped = drop_after, upload_error, False
+        self.refreshes = 0
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        self.calls.append(req)
+        if req.url.host == "oauth2.googleapis.com":
+            form = dict(x.split("=", 1) for x in req.content.decode().split("&"))
+            if form.get("refresh_token") == "dead":
+                return httpx.Response(400, json={"error": "invalid_grant"})
+            self.refreshes += 1
+            return httpx.Response(200, json={"access_token": f"a{self.refreshes + 1}", "expires_in": 3599})
+        if req.method == "POST" and "uploadType=resumable" in str(req.url):
+            if self.upload_error:
+                code, reason = self.upload_error
+                return httpx.Response(code, json={"error": {"code": code, "errors": [{"reason": reason}], "message": reason}})
+            self.metadata = json.loads(req.content)
+            self.total = int(req.headers["X-Upload-Content-Length"])
+            return httpx.Response(200, headers={"Location": SESSION})
+        if req.method == "PUT" and str(req.url) == SESSION:
+            rng = req.headers.get("Content-Range", "")
+            if rng.startswith("bytes */"):
+                h = {"Range": f"bytes=0-{len(self.received) - 1}"} if self.received else {}
+                return httpx.Response(308, headers=h)
+            first = int(rng.split(" ")[1].split("-")[0])
+            assert first == len(self.received), "the adapter skipped or repeated bytes"
+            body = req.content
+            if self.drop_after is not None and not self.dropped and len(self.received) + len(body) > self.drop_after:
+                self.received += body[: self.drop_after - len(self.received)]
+                self.dropped = True
+                raise httpx.ReadError("connection reset")
+            self.received += body
+            if len(self.received) < self.total:
+                return httpx.Response(308, headers={"Range": f"bytes=0-{len(self.received) - 1}"})
+            return httpx.Response(201, json={"id": "vid123", "status": {"uploadStatus": "uploaded"}})
+        return httpx.Response(404)
+
+
+def adapter(g: Google) -> youtube.YouTubeAdapter:
+    return youtube.YouTubeAdapter(transport=httpx.MockTransport(g), chunk=256 * 1024, backoff=0)
+
+
+async def test_resumable_upload_continues(connected, clip):
+    g = Google(drop_after=300 * 1024)
+    res = await adapter(g).publish(post(), {"9x16": clip})
+    assert bytes(g.received) == clip.read_bytes() and g.dropped
+    assert res.id == "vid123" and res.url == "https://www.youtube.com/shorts/vid123"
+    assert any(c.headers.get("Content-Range", "").startswith("bytes */") for c in g.calls)  # it asked where to go on
+
+
+async def test_ai_disclosure_is_sent(connected, clip):
+    g = Google()
+    await adapter(g).publish(post(), {"9x16": clip})
+    st, sn = g.metadata["status"], g.metadata["snippet"]
+    assert st["containsSyntheticMedia"] is True and st["selfDeclaredMadeForKids"] is False
+    assert st["privacyStatus"] == "private"  # the default until the user picks another
+    assert sn["title"] == "Why is ice slippery?" and "Music: M" in sn["description"] and "#ice" in sn["description"]
+    assert sn["tags"] == ["ice", "science"]
+
+
+async def test_long_titles_are_cut_and_16x9_is_a_watch_link(connected, clip):
+    g = Google()
+    res = await adapter(g).publish(post(title="x" * 150, format="16x9"), {"16x9": clip})
+    assert len(g.metadata["snippet"]["title"]) <= 100 and res.url == "https://www.youtube.com/watch?v=vid123"
+
+
+async def test_token_refresh(connected, clip):
+    secrets.set_account_token(7, json.dumps({"refresh_token": "r1", "access_token": "old", "expires_at": time.time() - 5}))
+    g = Google()
+    await adapter(g).publish(post(), {"9x16": clip})
+    assert g.refreshes == 1
+    auth = [c.headers.get("Authorization") for c in g.calls if c.url.host != "oauth2.googleapis.com"]
+    assert set(auth) == {"Bearer a2"}
+    saved = json.loads(secrets.get_account_token(7))
+    assert saved["access_token"] == "a2" and saved["refresh_token"] == "r1" and saved["expires_at"] > time.time()
+
+
+async def test_expired_login_asks_a_person(connected, clip):
+    secrets.set_account_token(7, json.dumps({"refresh_token": "dead", "access_token": "old", "expires_at": 0}))
+    with pytest.raises(NeedsHuman, match="sign in"):
+        await adapter(Google()).publish(post(), {"9x16": clip})
+    assert not (await adapter(Google()).check(7)).ok
+
+
+async def test_quota_error_retries_tomorrow(connected, clip):
+    for reason in ("quotaExceeded", "uploadLimitExceeded"):
+        with pytest.raises(RetryLater) as e:
+            await adapter(Google(upload_error=(403, reason))).publish(post(), {"9x16": clip})
+        pt = e.value.retry_at.astimezone(ZoneInfo("America/Los_Angeles"))
+        assert (pt.hour, pt.minute) == (0, 5) and e.value.retry_at > datetime.now(timezone.utc)
+
+
+async def test_other_errors_fail_with_googles_message(connected, clip):
+    with pytest.raises(RuntimeError, match="forbidden"):
+        await adapter(Google(upload_error=(403, "forbidden"))).publish(post(), {"9x16": clip})
+
+
+def test_authorize_url_uses_pkce_and_loopback():
+    url, verifier = youtube.authorize_url("cid", "http://127.0.0.1:5555", state="s")
+    q = httpx.URL(url).params
+    assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth")
+    assert q["code_challenge_method"] == "S256" and q["redirect_uri"] == "http://127.0.0.1:5555"
+    assert q["scope"] == "https://www.googleapis.com/auth/youtube.upload" and q["access_type"] == "offline"
+    assert 43 <= len(verifier) <= 128 and q["state"] == "s"
+
+
+async def test_sign_in_saves_the_login(clip):
+    secrets.set_secret("youtube_client", json.dumps({"client_id": "cid", "client_secret": "sec"}))
+    seen = {}
+
+    def google(req: httpx.Request) -> httpx.Response:
+        form = dict(x.split("=", 1) for x in req.content.decode().split("&"))
+        seen.update(form)
+        return httpx.Response(200, json={"access_token": "A", "refresh_token": "R", "expires_in": 3599})
+
+    async def browser(url: str) -> None:
+        q = httpx.URL(url).params
+        async with httpx.AsyncClient() as h:  # the user signs in; Google sends the browser back to the loopback address
+            r = await h.get(q["redirect_uri"], params={"code": "C", "state": q["state"]})
+            assert "close this tab" in r.text
+
+    await youtube.sign_in(7, browser, transport=httpx.MockTransport(google), timeout=5)
+    assert json.loads(secrets.get_account_token(7))["refresh_token"] == "R"
+    assert seen["code"] == "C" and seen["grant_type"] == "authorization_code" and len(seen["code_verifier"]) >= 43
+
+
+async def test_sign_in_rejects_a_wrong_state():
+    secrets.set_secret("youtube_client", json.dumps({"client_id": "cid"}))
+
+    async def browser(url: str) -> None:
+        async with httpx.AsyncClient() as h:
+            await h.get(httpx.URL(url).params["redirect_uri"], params={"code": "C", "state": "forged"})
+
+    with pytest.raises(RuntimeError, match="state"):
+        await youtube.sign_in(7, browser, transport=httpx.MockTransport(lambda r: httpx.Response(500)), timeout=5)
+    assert secrets.get_account_token(7) is None
+
+
+def test_the_downloaded_client_file_works_as_it_is():
+    secrets.set_secret("youtube_client", json.dumps({"installed": {"client_id": "cid", "client_secret": "s",
+                                                                   "redirect_uris": ["http://localhost"]}}))
+    assert youtube.client()["client_id"] == "cid"
+
+
+class LostAnswer(Google):
+    """Every byte arrives, but the answer to the last chunk is lost, and so are the first `lost` status queries."""
+
+    def __init__(self, lost: int):
+        super().__init__()
+        self.lost, self.queries, self.done = lost, 0, False
+
+    def __call__(self, req):
+        if req.method == "PUT" and str(req.url) == SESSION:
+            rng = req.headers.get("Content-Range", "")
+            if rng.startswith("bytes */"):
+                self.queries += 1
+                if self.queries <= self.lost:
+                    raise httpx.ConnectError("no network")
+                if self.done:
+                    return httpx.Response(200, json={"id": "vid123"})
+            else:
+                res = super().__call__(req)
+                if res.status_code == 201:
+                    self.done = True
+                    raise httpx.ReadError("the answer was lost")
+                return res
+        return super().__call__(req)
+
+
+async def test_status_query_is_retried_too(connected, clip):
+    g = LostAnswer(lost=2)
+    res = await adapter(g).publish(post(), {"9x16": clip})
+    assert res.id == "vid123" and g.queries == 3
+
+
+async def test_a_lost_upload_asks_a_person_not_a_retry(connected, clip):
+    with pytest.raises(NeedsHuman, match="may already be online"):
+        await adapter(LostAnswer(lost=99)).publish(post(), {"9x16": clip})
+
+
+async def test_long_description_keeps_its_credits(connected, clip):
+    g = Google()
+    await adapter(g).publish(post(youtube_description="y" * 6000 + "\n\nMusic: M", credits=["Music: M"]), {"9x16": clip})
+    d = g.metadata["snippet"]["description"]
+    assert len(d) <= 5000 and "Music: M" in d and d.endswith("#ice #science")

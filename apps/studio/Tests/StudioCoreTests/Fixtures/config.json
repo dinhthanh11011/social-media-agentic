@@ -1,0 +1,175 @@
+{
+    "layer": {},
+    "effective": {
+        "content": {
+            "language": "en",
+            "words_per_second": {
+                "en": 3.0,
+                "vi": 3.9
+            }
+        },
+        "autonomy": {
+            "publish_mode": "review",
+            "engage_mode": "auto",
+            "review_timeout_hours": 24,
+            "review_timeout_action": "skip"
+        },
+        "self_improve": {
+            "soft_changes": "auto",
+            "skill_changes": "propose",
+            "code_changes": "propose",
+            "experiments_enabled": true,
+            "rnd_schedule": "weekly"
+        },
+        "cadence": {
+            "videos": 1,
+            "days": 1,
+            "posting_windows": [
+                "11:00-13:00",
+                "19:00-22:00"
+            ],
+            "timezone": "America/New_York",
+            "min_gap_minutes": 180,
+            "max_per_day": 3
+        },
+        "budget": {
+            "monthly_cap_usd": 50.0,
+            "per_video_cap_usd": 1.0,
+            "on_exceed": "pause"
+        },
+        "models": {
+            "llm_auth": "claude_cli",
+            "concurrency": 2,
+            "by_step": {
+                "default": "sonnet",
+                "script": "opus",
+                "scenes": "opus"
+            }
+        },
+        "limits": {
+            "renders": 1,
+            "browsers": 1
+        },
+        "video": {
+            "min_seconds": 60,
+            "max_seconds": 90,
+            "formats": [
+                "9x16"
+            ],
+            "render_mode": "auto",
+            "tts_provider": "auto",
+            "voice": {
+                "en": "en-US-AndrewNeural",
+                "vi": "vi-VN-HoaiMyNeural"
+            },
+            "local_voice": {
+                "en": "am_michael",
+                "vi": "Mai Anh"
+            },
+            "tts_rate": "+8%",
+            "music": true,
+            "visual_sources": "both",
+            "characters": "off",
+            "qc_min_score": 7,
+            "qc_max_loops": 2
+        },
+        "research": {
+            "sources": [
+                "google_trends",
+                "wikipedia",
+                "reddit",
+                "news"
+            ],
+            "country": {
+                "en": "US",
+                "vi": "VN"
+            },
+            "refresh_hours": 6
+        },
+        "engagement": {
+            "reply_own_comments": true,
+            "replies_per_day": 30,
+            "likes_per_day": 40,
+            "watch_minutes_per_day": 20,
+            "human_delay_range": [
+                4.0,
+                25.0
+            ]
+        },
+        "publishing": {
+            "adapter": "browser",
+            "ai_label": true,
+            "attach_products": false,
+            "warmup_days": 3,
+            "max_shoppable_per_day": 3
+        },
+        "notifications": {
+            "macos": true,
+            "telegram": false,
+            "events": [
+                "needs_human",
+                "run_failed",
+                "budget_blocked"
+            ]
+        }
+    },
+    "source": {
+        "content.language": "default",
+        "content.words_per_second.en": "default",
+        "content.words_per_second.vi": "default",
+        "autonomy.publish_mode": "default",
+        "autonomy.engage_mode": "default",
+        "autonomy.review_timeout_hours": "default",
+        "autonomy.review_timeout_action": "default",
+        "self_improve.soft_changes": "default",
+        "self_improve.skill_changes": "default",
+        "self_improve.code_changes": "default",
+        "self_improve.experiments_enabled": "default",
+        "self_improve.rnd_schedule": "default",
+        "cadence.videos": "default",
+        "cadence.days": "default",
+        "cadence.posting_windows": "default",
+        "cadence.timezone": "default",
+        "cadence.min_gap_minutes": "default",
+        "cadence.max_per_day": "default",
+        "budget.monthly_cap_usd": "default",
+        "budget.per_video_cap_usd": "default",
+        "budget.on_exceed": "default",
+        "models.llm_auth": "default",
+        "models.concurrency": "default",
+        "models.by_step.default": "default",
+        "models.by_step.script": "default",
+        "models.by_step.scenes": "default",
+        "limits.renders": "default",
+        "limits.browsers": "default",
+        "video.min_seconds": "default",
+        "video.max_seconds": "default",
+        "video.render_mode": "default",
+        "video.tts_provider": "default",
+        "video.voice.en": "default",
+        "video.voice.vi": "default",
+        "video.tts_rate": "default",
+        "video.music": "default",
+        "video.visual_sources": "default",
+        "video.characters": "default",
+        "video.qc_min_score": "default",
+        "video.qc_max_loops": "default",
+        "research.sources": "default",
+        "research.country.en": "default",
+        "research.country.vi": "default",
+        "research.refresh_hours": "default",
+        "engagement.reply_own_comments": "default",
+        "engagement.replies_per_day": "default",
+        "engagement.likes_per_day": "default",
+        "engagement.watch_minutes_per_day": "default",
+        "engagement.human_delay_range": "default",
+        "publishing.adapter": "default",
+        "publishing.ai_label": "default",
+        "publishing.attach_products": "default",
+        "publishing.warmup_days": "default",
+        "publishing.max_shoppable_per_day": "default",
+        "notifications.macos": "default",
+        "notifications.telegram": "default",
+        "notifications.events": "default"
+    }
+}

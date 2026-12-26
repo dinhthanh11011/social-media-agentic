@@ -1,0 +1,517 @@
+{
+    "$defs": {
+        "Autonomy": {
+            "additionalProperties": false,
+            "properties": {
+                "publish_mode": {
+                    "default": "review",
+                    "enum": [
+                        "auto",
+                        "review"
+                    ],
+                    "title": "Publish Mode",
+                    "type": "string"
+                },
+                "engage_mode": {
+                    "default": "auto",
+                    "enum": [
+                        "auto",
+                        "review",
+                        "off"
+                    ],
+                    "title": "Engage Mode",
+                    "type": "string"
+                },
+                "review_timeout_hours": {
+                    "default": 24,
+                    "minimum": 1,
+                    "title": "Review Timeout Hours",
+                    "type": "integer"
+                },
+                "review_timeout_action": {
+                    "default": "skip",
+                    "enum": [
+                        "skip",
+                        "publish"
+                    ],
+                    "title": "Review Timeout Action",
+                    "type": "string"
+                }
+            },
+            "title": "Autonomy",
+            "type": "object"
+        },
+        "Budget": {
+            "additionalProperties": false,
+            "properties": {
+                "monthly_cap_usd": {
+                    "default": 50.0,
+                    "minimum": 0,
+                    "title": "Monthly Cap Usd",
+                    "type": "number"
+                },
+                "per_video_cap_usd": {
+                    "default": 1.0,
+                    "minimum": 0,
+                    "title": "Per Video Cap Usd",
+                    "type": "number"
+                },
+                "on_exceed": {
+                    "default": "pause",
+                    "enum": [
+                        "pause",
+                        "downgrade_models"
+                    ],
+                    "title": "On Exceed",
+                    "type": "string"
+                }
+            },
+            "title": "Budget",
+            "type": "object"
+        },
+        "Cadence": {
+            "additionalProperties": false,
+            "properties": {
+                "videos": {
+                    "default": 1,
+                    "minimum": 0,
+                    "title": "Videos",
+                    "type": "integer"
+                },
+                "days": {
+                    "default": 1,
+                    "minimum": 1,
+                    "title": "Days",
+                    "type": "integer"
+                },
+                "posting_windows": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "title": "Posting Windows",
+                    "type": "array"
+                },
+                "timezone": {
+                    "default": "America/New_York",
+                    "title": "Timezone",
+                    "type": "string"
+                },
+                "min_gap_minutes": {
+                    "default": 180,
+                    "minimum": 0,
+                    "title": "Min Gap Minutes",
+                    "type": "integer"
+                },
+                "max_per_day": {
+                    "default": 3,
+                    "minimum": 0,
+                    "title": "Max Per Day",
+                    "type": "integer"
+                }
+            },
+            "title": "Cadence",
+            "type": "object"
+        },
+        "Content": {
+            "additionalProperties": false,
+            "properties": {
+                "language": {
+                    "default": "en",
+                    "enum": [
+                        "en",
+                        "vi"
+                    ],
+                    "title": "Language",
+                    "type": "string"
+                },
+                "words_per_second": {
+                    "additionalProperties": {
+                        "type": "number"
+                    },
+                    "title": "Words Per Second",
+                    "type": "object"
+                }
+            },
+            "title": "Content",
+            "type": "object"
+        },
+        "Engagement": {
+            "additionalProperties": false,
+            "properties": {
+                "reply_own_comments": {
+                    "default": true,
+                    "title": "Reply Own Comments",
+                    "type": "boolean"
+                },
+                "replies_per_day": {
+                    "default": 30,
+                    "minimum": 0,
+                    "title": "Replies Per Day",
+                    "type": "integer"
+                },
+                "likes_per_day": {
+                    "default": 40,
+                    "minimum": 0,
+                    "title": "Likes Per Day",
+                    "type": "integer"
+                },
+                "watch_minutes_per_day": {
+                    "default": 20,
+                    "minimum": 0,
+                    "title": "Watch Minutes Per Day",
+                    "type": "integer"
+                },
+                "human_delay_range": {
+                    "items": {
+                        "type": "number"
+                    },
+                    "title": "Human Delay Range",
+                    "type": "array"
+                }
+            },
+            "title": "Engagement",
+            "type": "object"
+        },
+        "Limits": {
+            "additionalProperties": false,
+            "properties": {
+                "renders": {
+                    "default": 1,
+                    "minimum": 1,
+                    "title": "Renders",
+                    "type": "integer"
+                },
+                "browsers": {
+                    "default": 1,
+                    "minimum": 1,
+                    "title": "Browsers",
+                    "type": "integer"
+                }
+            },
+            "title": "Limits",
+            "type": "object"
+        },
+        "Models": {
+            "additionalProperties": false,
+            "properties": {
+                "llm_auth": {
+                    "default": "claude_cli",
+                    "enum": [
+                        "claude_cli",
+                        "api_key"
+                    ],
+                    "title": "Llm Auth",
+                    "type": "string"
+                },
+                "concurrency": {
+                    "default": 2,
+                    "minimum": 1,
+                    "title": "Concurrency",
+                    "type": "integer"
+                },
+                "by_step": {
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "title": "By Step",
+                    "type": "object"
+                }
+            },
+            "title": "Models",
+            "type": "object"
+        },
+        "Notifications": {
+            "additionalProperties": false,
+            "properties": {
+                "macos": {
+                    "default": true,
+                    "title": "Macos",
+                    "type": "boolean"
+                },
+                "telegram": {
+                    "default": false,
+                    "title": "Telegram",
+                    "type": "boolean"
+                },
+                "events": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "title": "Events",
+                    "type": "array"
+                }
+            },
+            "title": "Notifications",
+            "type": "object"
+        },
+        "Publishing": {
+            "additionalProperties": false,
+            "properties": {
+                "adapter": {
+                    "default": "browser",
+                    "enum": [
+                        "browser",
+                        "api",
+                        "android"
+                    ],
+                    "title": "Adapter",
+                    "type": "string"
+                },
+                "ai_label": {
+                    "const": true,
+                    "default": true,
+                    "title": "Ai Label",
+                    "type": "boolean"
+                },
+                "attach_products": {
+                    "default": false,
+                    "title": "Attach Products",
+                    "type": "boolean"
+                },
+                "warmup_days": {
+                    "default": 3,
+                    "minimum": 0,
+                    "title": "Warmup Days",
+                    "type": "integer"
+                },
+                "max_shoppable_per_day": {
+                    "default": 3,
+                    "minimum": 0,
+                    "title": "Max Shoppable Per Day",
+                    "type": "integer"
+                }
+            },
+            "title": "Publishing",
+            "type": "object"
+        },
+        "Research": {
+            "additionalProperties": false,
+            "properties": {
+                "sources": {
+                    "items": {
+                        "type": "string"
+                    },
+                    "title": "Sources",
+                    "type": "array"
+                },
+                "country": {
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "title": "Country",
+                    "type": "object"
+                },
+                "refresh_hours": {
+                    "default": 6,
+                    "minimum": 1,
+                    "title": "Refresh Hours",
+                    "type": "integer"
+                }
+            },
+            "title": "Research",
+            "type": "object"
+        },
+        "SelfImprove": {
+            "additionalProperties": false,
+            "properties": {
+                "soft_changes": {
+                    "default": "auto",
+                    "enum": [
+                        "auto",
+                        "propose",
+                        "off"
+                    ],
+                    "title": "Soft Changes",
+                    "type": "string"
+                },
+                "skill_changes": {
+                    "default": "propose",
+                    "enum": [
+                        "propose",
+                        "off"
+                    ],
+                    "title": "Skill Changes",
+                    "type": "string"
+                },
+                "code_changes": {
+                    "default": "propose",
+                    "enum": [
+                        "propose",
+                        "off"
+                    ],
+                    "title": "Code Changes",
+                    "type": "string"
+                },
+                "experiments_enabled": {
+                    "default": true,
+                    "title": "Experiments Enabled",
+                    "type": "boolean"
+                },
+                "rnd_schedule": {
+                    "default": "weekly",
+                    "enum": [
+                        "daily",
+                        "weekly",
+                        "off"
+                    ],
+                    "title": "Rnd Schedule",
+                    "type": "string"
+                }
+            },
+            "title": "SelfImprove",
+            "type": "object"
+        },
+        "Video": {
+            "additionalProperties": false,
+            "properties": {
+                "min_seconds": {
+                    "default": 60,
+                    "minimum": 5,
+                    "title": "Min Seconds",
+                    "type": "integer"
+                },
+                "max_seconds": {
+                    "default": 90,
+                    "minimum": 5,
+                    "title": "Max Seconds",
+                    "type": "integer"
+                },
+                "formats": {
+                    "items": {
+                        "enum": [
+                            "9x16",
+                            "16x9",
+                            "1x1",
+                            "4x5"
+                        ],
+                        "type": "string"
+                    },
+                    "minItems": 1,
+                    "title": "Formats",
+                    "type": "array"
+                },
+                "render_mode": {
+                    "default": "auto",
+                    "enum": [
+                        "kit",
+                        "bespoke",
+                        "auto"
+                    ],
+                    "title": "Render Mode",
+                    "type": "string"
+                },
+                "tts_provider": {
+                    "default": "auto",
+                    "enum": [
+                        "auto",
+                        "edge",
+                        "local"
+                    ],
+                    "title": "Tts Provider",
+                    "type": "string"
+                },
+                "voice": {
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "title": "Voice",
+                    "type": "object"
+                },
+                "local_voice": {
+                    "additionalProperties": {
+                        "type": "string"
+                    },
+                    "title": "Local Voice",
+                    "type": "object"
+                },
+                "tts_rate": {
+                    "default": "+8%",
+                    "pattern": "^[+-]\\d{1,2}%$",
+                    "title": "Tts Rate",
+                    "type": "string"
+                },
+                "music": {
+                    "default": true,
+                    "title": "Music",
+                    "type": "boolean"
+                },
+                "visual_sources": {
+                    "default": "both",
+                    "enum": [
+                        "ai_image",
+                        "stock",
+                        "both",
+                        "none"
+                    ],
+                    "title": "Visual Sources",
+                    "type": "string"
+                },
+                "characters": {
+                    "default": "off",
+                    "enum": [
+                        "off",
+                        "recurring"
+                    ],
+                    "title": "Characters",
+                    "type": "string"
+                },
+                "qc_min_score": {
+                    "default": 7,
+                    "maximum": 10,
+                    "minimum": 0,
+                    "title": "Qc Min Score",
+                    "type": "integer"
+                },
+                "qc_max_loops": {
+                    "default": 2,
+                    "minimum": 0,
+                    "title": "Qc Max Loops",
+                    "type": "integer"
+                }
+            },
+            "title": "Video",
+            "type": "object"
+        }
+    },
+    "additionalProperties": false,
+    "properties": {
+        "content": {
+            "$ref": "#/$defs/Content"
+        },
+        "autonomy": {
+            "$ref": "#/$defs/Autonomy"
+        },
+        "self_improve": {
+            "$ref": "#/$defs/SelfImprove"
+        },
+        "cadence": {
+            "$ref": "#/$defs/Cadence"
+        },
+        "budget": {
+            "$ref": "#/$defs/Budget"
+        },
+        "models": {
+            "$ref": "#/$defs/Models"
+        },
+        "limits": {
+            "$ref": "#/$defs/Limits"
+        },
+        "video": {
+            "$ref": "#/$defs/Video"
+        },
+        "research": {
+            "$ref": "#/$defs/Research"
+        },
+        "engagement": {
+            "$ref": "#/$defs/Engagement"
+        },
+        "publishing": {
+            "$ref": "#/$defs/Publishing"
+        },
+        "notifications": {
+            "$ref": "#/$defs/Notifications"
+        }
+    },
+    "title": "AppConfig",
+    "type": "object"
+}

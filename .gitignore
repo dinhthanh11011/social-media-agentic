@@ -9,3 +9,8 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 .env
+.swiftpm/
+build/
+skills/scene-kit/target/
+skills/scene-kit/frames/
+skills/scene-kit/fixtures/**/strip.png

@@ -1,0 +1,24 @@
+name: demo
+description: Demo workflow to exercise progress, gates, parallel branches and slots.
+steps:
+  - id: prepare
+    type: demo.sleep
+    params: {seconds: 3, ticks: 5}
+  - id: think
+    type: demo.sleep
+    needs: [prepare]
+    gate: true
+    params: {seconds: 3, ticks: 5}
+  - id: render
+    type: demo.sleep
+    needs: [think]
+    slot: renders
+    params: {seconds: 4, ticks: 8}
+  - id: notes
+    type: demo.sleep
+    needs: [think]
+    params: {seconds: 2, ticks: 4}
+  - id: finish
+    type: demo.sleep
+    needs: [render, notes]
+    params: {seconds: 1, ticks: 2}

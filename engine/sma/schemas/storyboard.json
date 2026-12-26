@@ -1,0 +1,121 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "scenes"
+ ],
+ "properties": {
+  "scenes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "template",
+     "chap",
+     "data"
+    ],
+    "properties": {
+     "template": {
+      "type": "string",
+      "enum": [
+       "hook_title",
+       "big_number",
+       "fact_card",
+       "compare_2",
+       "list_3",
+       "image_caption",
+       "timeline",
+       "quote",
+       "myth_fact",
+       "drawing",
+       "end_card"
+      ]
+     },
+     "chap": {
+      "anyOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "maxLength": 18
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "[badge, label], for example [\"01\", \"The cause\"]"
+       }
+      ]
+     },
+     "crit": {
+      "type": "boolean"
+     },
+     "cues": {
+      "type": "array",
+      "items": {
+       "type": "integer",
+       "minimum": 0
+      },
+      "minItems": 0,
+      "maxItems": 5
+     },
+     "image_query": {
+      "type": "string",
+      "description": "Photo search in plain English",
+      "maxLength": 60
+     },
+     "fx": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "minItems": 3,
+       "maxItems": 3,
+       "items": {
+        "type": [
+         "number",
+         "string"
+        ]
+       }
+      },
+      "minItems": 0,
+      "maxItems": 3
+     },
+     "data": {
+      "type": "object"
+     },
+     "art": {
+      "type": "string",
+      "minLength": 20,
+      "maxLength": 400,
+      "description": "For hook_title and drawing: what the illustrator draws and what moves"
+     },
+     "plan_b": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "title",
+       "body"
+      ],
+      "description": "With image_caption and drawing: the fact card shown if there is no picture",
+      "properties": {
+       "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "body": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 110
+       }
+      }
+     }
+    }
+   },
+   "minItems": 7,
+   "maxItems": 15
+  }
+ }
+}

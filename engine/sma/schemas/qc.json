@@ -1,0 +1,51 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "score",
+  "issues",
+  "fix_from"
+ ],
+ "properties": {
+  "score": {
+   "type": "number",
+   "minimum": 0,
+   "maximum": 10
+  },
+  "issues": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "scene",
+     "problem",
+     "fix"
+    ],
+    "properties": {
+     "scene": {
+      "type": "integer",
+      "minimum": 0
+     },
+     "problem": {
+      "type": "string",
+      "maxLength": 300
+     },
+     "fix": {
+      "type": "string",
+      "maxLength": 300
+     }
+    }
+   },
+   "minItems": 0,
+   "maxItems": 12
+  },
+  "fix_from": {
+   "enum": [
+    "storyboard",
+    "script",
+    null
+   ]
+  }
+ }
+}

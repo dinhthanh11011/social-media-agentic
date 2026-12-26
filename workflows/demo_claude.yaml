@@ -1,0 +1,6 @@
+name: demo_claude
+description: One agent step that reports progress through `sma progress` from inside claude.
+steps:
+  - id: agent
+    type: demo.claude
+    slot: agents
