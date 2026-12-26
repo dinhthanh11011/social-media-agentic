@@ -53,6 +53,8 @@ struct Raw {
     cues: Vec<usize>,
     #[serde(default)]
     bg: Option<String>,
+    #[serde(default)]
+    mascot: Option<crate::mascot::Mood>,
     data: Value,
 }
 fn push() -> f32 {
@@ -84,6 +86,8 @@ pub struct Def {
     /// Full-screen picture behind the scene, and whether the picture itself is the point (then it is barely dimmed).
     pub image: Option<&'static str>,
     pub image_leads: bool,
+    /// The channel's character beside the captions, in this mood; drawn only when the brand has `mascot`.
+    pub mascot: Option<crate::mascot::Mood>,
     pub data: Data,
 }
 
@@ -142,6 +146,7 @@ pub fn parse(json: &str) -> Result<Vec<Def>, String> {
                 cues: r.cues,
                 image,
                 image_leads: matches!(d, Data::ImageCaption(_)),
+                mascot: r.mascot,
                 data: d,
             })
         })
@@ -161,6 +166,14 @@ mod tests {
             assert!(matches!(defs[0].data, Data::HookTitle(_)));
             assert!(defs.iter().any(|d| d.image.is_some()));
         }
+    }
+
+    #[test]
+    fn scene_mascot_parses_and_defaults_to_none() {
+        let d = parse(r#"[{"template": "quote", "data": {"text": "a", "author": "b"}}, {"template": "quote", "mascot": "wow", "data": {"text": "a", "author": "b"}}]"#).unwrap();
+        assert_eq!(d[0].mascot, None);
+        assert_eq!(d[1].mascot, Some(crate::mascot::Mood::Wow));
+        assert!(parse(r#"[{"template": "quote", "mascot": "angry", "data": {"text": "a", "author": "b"}}]"#).is_err());
     }
 
     #[test]

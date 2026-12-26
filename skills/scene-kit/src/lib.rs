@@ -13,6 +13,7 @@
 pub mod brand;
 pub mod chrome;
 pub mod kit;
+pub mod mascot;
 pub mod spec;
 pub mod stage;
 pub mod templates;
@@ -129,7 +130,15 @@ impl Scene for Shot {
         let co = if self.def.chap.is_some() { out3(t / 0.45).min(ex) } else { 0.0 };
         let head = chrome::header(self.start + t, self.total, self.def.chap, self.def.crit, co);
         let wm = chrome::watermark();
-        fframes::svgr!(<g>{picture}{chrome::overlays()}{scene}{wm}{kara}{head}</g>)
+        let pal = match self.def.mascot.filter(|_| beside_captions(&self.def)) {
+            Some(m) => {
+                let (x, y, size) = mascot::spot();
+                // on the cover (frame 0) it is already there; it leaves with the scene
+                kit::op(ex, mascot::mascot(m, if self.idx == 0 { t + 1.0 } else { t }, x, y, size))
+            }
+            None => Svgr::empty(),
+        };
+        fframes::svgr!(<g>{picture}{chrome::overlays()}{scene}{wm}{kara}{pal}{head}</g>)
     }
 }
 
@@ -189,12 +198,19 @@ fn caption_track(caps: &[Cap], only: usize, scene_dur: f64) -> Option<CaptionTra
     }
 }
 
-fn captions(track: CaptionTrack, text: &str, crit: bool) -> Captions {
+/// The character stands beside the captions, except on the end card, where it waves in place of the logo.
+fn beside_captions(def: &spec::Def) -> bool {
+    B.mascot && def.mascot.is_some() && !matches!(def.data, spec::Data::EndCard(_))
+}
+
+/// `room`: width kept free at the left end of the band for the character.
+fn captions(track: CaptionTrack, text: &str, crit: bool, room: f32) -> Captions {
     let s = stage::stage();
-    let block = templates::Block::new(text, s.kara_w, s.kara_h - 10.0, s.kara_size, 800);
+    let block = templates::Block::new(text, s.kara_w - room, s.kara_h - 10.0, s.kara_size, 800);
     let widest = block.lines.iter().map(|l| kit::tw(l, kit::INTER, block.size, 800)).fold(0.0, f32::max);
     let w = (widest + block.size * 0.35) as f64;
-    Captions::new(track, CaptionRect::new(s.w as f64 / 2.0 - w / 2.0, s.kara_y as f64, w, s.kara_h as f64))
+    let cx = (s.w + room) as f64 / 2.0;
+    Captions::new(track, CaptionRect::new(cx - w / 2.0, s.kara_y as f64, w, s.kara_h as f64))
         .font("Inter", block.size.floor() as _)
         .font_weight(800)
         .line_height(1.16)
@@ -238,7 +254,8 @@ impl Show {
             let dur = durs[idx];
             let line = vo.iter().find(|v| v.i == idx);
             let scaps = caps.get(idx).cloned().flatten().unwrap_or_default();
-            let captions = (0..scaps.len()).map(|k| caption_track(&scaps, k, dur as f64).map(|t| captions(t, &scaps[k].sub, def.crit))).collect();
+            let room = if beside_captions(&def) { mascot::caption_room() } else { 0.0 };
+            let captions = (0..scaps.len()).map(|k| caption_track(&scaps, k, dur as f64).map(|t| captions(t, &scaps[k].sub, def.crit, room))).collect();
             let wav = line.and_then(|v| v.wav.as_ref()).and_then(|w| std::path::Path::new(w).file_name()).map(|n| n.to_string_lossy().into_owned());
             let mut fx: Vec<Sfx> = Vec::new();
             if sfx {

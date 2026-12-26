@@ -13,6 +13,11 @@ pub struct EndCard {
     pub next_hint: String,
 }
 
+/// The logo, or the channel's character waving goodbye when it has one.
+fn face<'a>(x: f32, y: f32, size: f32, t: f32) -> Svgr<'a> {
+    if B.mascot { crate::mascot::mascot(crate::mascot::Mood::Wave, t + 1.0, x, y, size) } else { crate::chrome::logo(x, y, size) }
+}
+
 pub fn draw<'a>(d: &EndCard, at: &At) -> Svgr<'a> {
     if stage().wide {
         return wide(d, at);
@@ -32,7 +37,7 @@ pub fn draw<'a>(d: &EndCard, at: &At) -> Svgr<'a> {
     fframes::svgr!(
         <g>
             <circle cx="450" cy="390" r="150" fill={rgba(B.acc, 0.30)} filter="url(#f-shadow)" />
-            {pop_with(t, 0.0, 450.0, 390.0, 0.0, 0.6, 0.6, fframes::svgr!(<g transform={rot}>{crate::chrome::logo(350.0, 290.0, 200.0)}</g>))}
+            {pop_with(t, 0.0, 450.0, 390.0, 0.0, 0.6, 0.6, fframes::svgr!(<g transform={rot}>{face(350.0, 290.0, 200.0, t)}</g>))}
             {pop(t, 0.15, 450.0, 580.0, text(450.0, 580.0 + ns * 0.36, ns, 900, FG, "middle", name))}
             {pop(t, 0.35, 450.0, cy, fframes::svgr!(<g transform={btf}>
                 <rect x={450.0 - bw / 2.0} y={by + 18.0} width={bw} height={bh} rx={bh / 2.0} fill={rgba(B.acc, 0.35)} filter="url(#f-shadow)" />
@@ -61,7 +66,7 @@ fn wide<'a>(d: &EndCard, at: &At) -> Svgr<'a> {
     fframes::svgr!(
         <g>
             <circle cx={x + 90.0} cy="250" r="130" fill={rgba(B.acc, 0.30)} filter="url(#f-shadow)" />
-            {pop_with(t, 0.0, x + 90.0, 250.0, 0.0, 0.6, 0.6, crate::chrome::logo(x, 160.0, 180.0))}
+            {pop_with(t, 0.0, x + 90.0, 250.0, 0.0, 0.6, 0.6, face(x, 160.0, 180.0, t))}
             {pop(t, 0.15, x + 224.0, 250.0, text(x + 224.0, 250.0 + ns * 0.36, ns, 900, FG, "start", B.name))}
             {pop(t, 0.35, 800.0, cy, fframes::svgr!(<g transform={btf}>
                 <rect x={800.0 - bw / 2.0} y={by + 18.0} width={bw} height={bh} rx={bh / 2.0} fill={rgba(B.acc, 0.35)} filter="url(#f-shadow)" />
