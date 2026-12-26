@@ -8,7 +8,8 @@ steps:
   - {id: storyboard, type: storyboard, needs: [script, research_facts], slot: agents, retries: 1}
   - {id: voice, type: voice, needs: [script], retries: 1}
   - {id: captions, type: captions, needs: [voice]}
-  - {id: visuals, type: visuals, needs: [script, storyboard], slot: agents, retries: 1}
+  - {id: character, type: character, needs: [script, storyboard], slot: agents, retries: 1}
+  - {id: visuals, type: visuals, needs: [script, storyboard, character], slot: agents, retries: 1}
   - {id: music, type: music, needs: [topic_pick], retries: 1}
   - {id: scenes_bespoke, type: scenes_bespoke, needs: [topic_pick, script, captions, visuals], slot: agents}
   - {id: render, type: render, needs: [captions, visuals, music, scenes_bespoke], slot: renders, retries: 1}

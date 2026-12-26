@@ -81,7 +81,7 @@ async def _draw(ctx: StepContext, home: Path, target: Path, ready: list[dict]) -
         shutil.rmtree(d, ignore_errors=True)
     shutil.copytree(kit.kit_dir(), home, ignore=shutil.ignore_patterns("target", "fixtures", "frames", "out"))
     await kit.run("cp", "-c", "-R", kit.cache_dir() / "kit-target-0", target, cwd=home)
-    kit.write_brand(p, channel(ctx).name, channel(ctx).brand, ctx.config.content.language)
+    kit.write_brand(p, channel(ctx).name, channel(ctx).brand, ctx.config.content.language, ctx.config.video.characters == "recurring")
     p.write_json(p.scenes, [{**ready[0], "template": "custom"}, *ready[1:]])
     check, args = home / "check.sh", " ".join(f"'{a}'" for a in kit.inputs(p, "9x16") if "music" not in a and not a.endswith(".mp3"))
     rules = home / "box.sb"

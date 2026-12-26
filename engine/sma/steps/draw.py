@@ -90,7 +90,7 @@ async def _second_look(ctx, scenes, script, done, drawn, schema, lines) -> None:
     if not drawn:
         return
     p, ch = project(ctx), channel(ctx)
-    kit.write_brand(p, ch.name, ch.brand, ctx.config.content.language)
+    kit.write_brand(p, ch.name, ch.brand, ctx.config.content.language, ctx.config.video.characters == "recurring")
     exe, home = await kit.kit_binary(0, ctx.log), ctx.workdir / "look"
     home.mkdir(parents=True, exist_ok=True)
 

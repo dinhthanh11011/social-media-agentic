@@ -75,10 +75,13 @@ def _cut(text: str, limit: int) -> str:
     return text[:limit - 1].rsplit(" ", 1)[0].rstrip(" ,.;:") + "…"
 
 
-def kit_scene(scene: dict, pic: tuple[str, str] | None, handle: str, shapes: list | None = None) -> dict:
-    """A storyboard scene as scene-kit reads it. Without its picture an `image_caption` or `drawing` becomes a `fact_card`."""
+def kit_scene(scene: dict, pic: tuple[str, str] | None, handle: str, shapes: list | None = None, mood: str | None = None) -> dict:
+    """A storyboard scene as scene-kit reads it. Without its picture an `image_caption` or `drawing` becomes a `fact_card`.
+    `mood`: the channel's character appears beside the captions in that mood (the `character` step)."""
     s = {k: v for k, v in scene.items() if k not in ("image_query", "plan_b", "art")}
     s["data"] = dict(s["data"])
+    if mood:
+        s["mascot"] = mood
     if shapes and s["template"] in ("drawing", "hook_title"):
         s["data"]["shapes"] = shapes
         if s["template"] == "drawing":
@@ -114,7 +117,8 @@ async def visuals(ctx: StepContext) -> dict:
     finally:
         drawing.cancel()
     handle = channel_vars(ctx)["handle"]
-    p.write_json(p.scenes, [kit_scene(s, pics.get(i), handle, shapes.get(i)) for i, s in enumerate(scenes)])
+    moods = (ctx.inputs.get("character") or {}).get("moods", {})
+    p.write_json(p.scenes, [kit_scene(s, pics.get(i), handle, shapes.get(i), moods.get(str(i))) for i, s in enumerate(scenes)])
     for name, _ in pics.values():
         await ctx.artifact(p.images_dir / name, "image", name)
     missing = len(wanted) - len(pics)
