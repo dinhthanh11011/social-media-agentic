@@ -55,6 +55,8 @@ class EngineState:
         state.extra["engage"] = EngageService(conn, bus, store, adapters, ClaudeDrafter(conn, store))
         from ..notify import MacSender, Notifier, TelegramSender
         state.extra["notifier"] = Notifier(conn, store, [MacSender(), TelegramSender(store)])
+        from ..insights.learn import LearnService, learner
+        state.extra["learn"] = LearnService(conn, bus, store, learner(conn, store))
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)
