@@ -36,7 +36,6 @@ BOX = """(version 1)
 """
 
 
-@step_type("scenes_bespoke")
 def keep_libraries(exe: Path) -> None:
     """The kit links its frame library by an absolute path inside the build folder, which is deleted after this step.
     Copy the library next to the program and point the program at it, so that the render step can still run it."""
@@ -51,6 +50,7 @@ def keep_libraries(exe: Path) -> None:
     subprocess.run(["codesign", "-f", "-s", "-", exe], check=True, capture_output=True)
 
 
+@step_type("scenes_bespoke")
 async def scenes_bespoke(ctx: StepContext) -> dict:
     mode, p = ctx.config.video.render_mode, project(ctx)
     if mode == "kit":

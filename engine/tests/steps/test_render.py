@@ -156,3 +156,8 @@ def test_bespoke_binary_runs_after_its_build_folder_is_gone(tmp_path):
     bespoke.keep_libraries(exe)
     subprocess.run(["rm", "-rf", build], check=True)
     assert subprocess.run([exe], capture_output=True, text=True, check=True).stdout == "42"
+
+
+def test_bespoke_step_is_registered_as_itself():
+    from sma.workflow.steps import registry
+    assert registry()["scenes_bespoke"] is bespoke.scenes_bespoke
