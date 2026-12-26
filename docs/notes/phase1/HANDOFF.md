@@ -27,6 +27,10 @@ deferred-minor fixes (a22a4ac). Phase 4 is on branch `phase4-engage-metrics` (NO
 - Phase 4 (`docs/superpowers/plans/2026-12-26-phase4-engage-metrics.md`, ledger `.superpowers/sdd/2026-12-26-phase4-engage-metrics/`):
   Tasks 1–5 complete, final review fixed. Live engine runs the branch (DB user_version 6, backups app.db.before-0005/0006).
   `autonomy.engage_mode` was set to `review` globally on the live engine (no reply goes out without the user).
+  Phase 5 (branch phase5-learn-improve, not pushed): learn (daily 04:00 channel time), A/B experiments, proposals
+  (soft/skill/code), build on worktree branch, apply = merge + restart via scripts/engine-boot.sh (rolls back after 3 failed
+  starts), weekly rnd_scout. Live engine runs it since 2026-12-26 (migration 7, LaunchAgent now starts engine-boot.sh).
+  Live: playbook written, hook experiment running, 7 scout ideas waiting in Proposals.
   PR #4 merged 2026-12-26 (ac1c831). Phase 4 items all verified live (reply sent, Telegram test sent); waiting on user acceptance, then Phase 5 plan.
   Branch youtube-wide: YouTube prefers 16:9, render adds each platform's shape. Test video 5izWoU2apVg set to unlisted so comments can be tried.
   TikTok reconnected 2026-12-26 with the reading scopes (followers read). Waiting on the user:

@@ -29,7 +29,14 @@ def channel_vars(ctx: StepContext) -> dict:
     return {"channel": ch.name, "channel_topic": ch.topic or ch.name,
             "persona": json.dumps(persona, ensure_ascii=False) if persona else "a curious, warm friend who explains clearly",
             "banned": ", ".join(banned) or "none", "playbook": ch.playbook_md.strip() or "nothing recorded yet",
-            "handle": f"@{handle}" if handle else ch.name, "language": LANGUAGES[ctx.config.content.language]}
+            "handle": f"@{handle}" if handle else ch.name, "language": LANGUAGES[ctx.config.content.language],
+            "experiment": experiment_text(ctx.params)}
+
+
+def experiment_text(params: dict) -> str:
+    """The A/B variant this run belongs to, as one line the writers follow; empty outside an experiment."""
+    e = (params or {}).get("experiment") or {}
+    return f"This video tests {e['dimension']}: {e['hint']}" if e.get("dimension") and e.get("hint") else ""
 
 
 def banned_words(ch: repo.Channel) -> list[str]:

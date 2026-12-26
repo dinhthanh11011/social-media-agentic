@@ -9,6 +9,7 @@ struct AnalyticsView: View {
     @State private var account: Int?
     @State private var posts: [PostMetrics] = []
     @State private var series: [SeriesPoint] = []
+    @State private var experiments: [Experiment] = []
     @State private var loaded = false
 
     private var accountsOfChannel: [Account] {
@@ -19,7 +20,7 @@ struct AnalyticsView: View {
 
     var body: some View {
         Group {
-            if loaded && posts.isEmpty && series.isEmpty {
+            if loaded && posts.isEmpty && series.isEmpty && experiments.isEmpty {
                 ContentUnavailableView {
                     Label("No numbers yet", systemImage: "chart.xyaxis.line")
                 } description: {
@@ -30,6 +31,7 @@ struct AnalyticsView: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
+                        if !experiments.isEmpty { Experiments(items: experiments, reload: { await load() }) }
                         FollowersChart(points: series, account: accountsOfChannel.first { $0.id == account })
                         TopVideos(posts: PostMetrics.top(posts))
                         VideoTable(posts: posts)
@@ -65,6 +67,7 @@ struct AnalyticsView: View {
     private func load() async {
         guard let client = model.client else { return }
         posts = (try? await client.postMetrics(channel: channel)) ?? []
+        experiments = (try? await client.experiments(channel: channel)) ?? []
         await loadSeries()
         loaded = true
     }
@@ -130,6 +133,64 @@ private struct FollowersChart: View {
                 .accessibilityLabel("Followers over the last 30 days")
                 .accessibilityValue("From \(data.first!.1) to \(data.last!.1)")
             }
+        }
+    }
+}
+
+/// A/B tests: each new video takes the next variant; the 72-hour views decide.
+private struct Experiments: View {
+    let items: [Experiment]
+    let reload: () async -> Void
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Experiments").font(.headline)
+            ForEach(items) { e in
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("Testing \(e.dimension ?? "?")").font(.subheadline.weight(.semibold))
+                        Text(status(e)).foregroundStyle(.secondary)
+                        Spacer()
+                        if e.status == "running" {
+                            Button("Stop") { model.act { try await $0.stopExperiment(e.id); await reload() } }
+                                .help("End it now: later videos are made without a variant")
+                        }
+                    }
+                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 4) {
+                        GridRow {
+                            Text("Variant").foregroundStyle(.secondary)
+                            Text("What the writers do").foregroundStyle(.secondary)
+                            Text("Videos").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                            Text("Views at 72 h").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                        }
+                        .font(.caption)
+                        ForEach(e.variants, id: \.name) { v in
+                            GridRow {
+                                Label(v.name, systemImage: e.result?.winner == v.name ? "trophy" : "circle.dashed")
+                                    .labelStyle(.titleAndIcon)
+                                Text(v.hint).lineLimit(2)
+                                Text("\(e.counts[v.name] ?? 0)").monospacedDigit()
+                                Text(e.result?.views[v.name].map { String(format: "%.0f", $0) } ?? "–").monospacedDigit()
+                            }
+                        }
+                    }
+                }
+                .padding(12)
+                .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 8))
+            }
+        }
+    }
+
+    private func status(_ e: Experiment) -> String {
+        switch e.status {
+        case "running": "running · decided when each variant has \(e.minPerVariant) videos three days old"
+        case "finished":
+            if let w = e.result?.winner { "finished · \(w) won by \(Int(((e.result?.lift ?? 0) * 100).rounded())) %" }
+            else { "finished · no clear winner (under 20 % apart)" }
+        case "expired": "ended after 30 days without enough videos"
+        case "stopped": "stopped"
+        default: e.status
         }
     }
 }

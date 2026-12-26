@@ -1,0 +1,15 @@
+INFO:     Started server process [63896]
+--- exited 0 at 11:33:37
+INFO:     Started server process [66056]
+--- exited 0 at 11:34:42
+    raise RuntimeError("boom: this change breaks the engine at import")
+RuntimeError: boom: this change breaks the engine at import
+--- exited 1 at 11:34:45
+    raise RuntimeError("boom: this change breaks the engine at import")
+RuntimeError: boom: this change breaks the engine at import
+--- exited 1 at 11:34:48
+    raise RuntimeError("boom: this change breaks the engine at import")
+RuntimeError: boom: this change breaks the engine at import
+--- exited 1 at 11:34:52
+INFO:     Started server process [66525]
+--- exited 143 at 11:35:31

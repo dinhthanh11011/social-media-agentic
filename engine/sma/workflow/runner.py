@@ -57,6 +57,10 @@ class Runner:
         cfg = self.store.resolve(channel_id=channel_id).values
         ok = budget.check(self.conn, cfg, channel_id, self.store.resolve().values)
         status = "queued" if ok else "blocked_budget"
+        if workflow_name == "make_video" and channel_id and "experiment" not in (params or {}):
+            from ..insights import experiments
+            if tag := experiments.assign(self.conn, channel_id):
+                params = {**(params or {}), "experiment": tag}
         cur = self.conn.execute("insert into run(workflow_id, channel_id, status, params_json) values (?,?,?,?)",
                                 (wf_id, channel_id, status, json.dumps(params or {})))
         run_id = cur.lastrowid

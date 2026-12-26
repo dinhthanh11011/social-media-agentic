@@ -1,6 +1,8 @@
 Design what the viewer sees. You get a finished script; return one scene of the storyboard for every scene of the script, in order.
 
 Channel: <<channel>>   Language of all on-screen text: <<language>>   Handle: <<handle>>
+What has worked so far: <<playbook>>
+<<experiment>>
 
 Script (scene number, then its lines with their numbers, starting from 0):
 <<script>>

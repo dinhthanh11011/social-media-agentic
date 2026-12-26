@@ -199,6 +199,23 @@ public final class EngineClient: @unchecked Sendable {
         let r: SentTo = try await request("POST", "/notifications/test")
         return r.sent_to
     }
+    // ---- proposals, experiments, learn, scout ----
+    public func proposals(status: String? = nil) async throws -> [Proposal] {
+        try await request("GET", "/proposals", query: ["status": status, "limit": "500"])
+    }
+    public func proposal(_ id: Int) async throws -> Proposal { try await request("GET", "/proposals/\(id)") }
+    public func applyProposal(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/proposals/\(id)/apply") }
+    public func rejectProposal(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/proposals/\(id)/reject") }
+    public func revertProposal(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/proposals/\(id)/revert") }
+    public func buildProposal(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/proposals/\(id)/build") }
+    public func experiments(channel: Int? = nil) async throws -> [Experiment] {
+        try await request("GET", "/experiments", query: ["channel_id": channel.map(String.init)])
+    }
+    public func stopExperiment(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/experiments/\(id)/stop") }
+    public func learnNow(channel: Int) async throws -> JSONValue {
+        try await request("POST", "/learn/run", query: ["channel_id": String(channel)])
+    }
+    public func scoutNow() async throws -> JSONValue { try await request("POST", "/scout/run") }
     public func postNow(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/now") }
     /// Takes a post that has not gone out off the calendar.
     public func cancelPost(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/cancel") }

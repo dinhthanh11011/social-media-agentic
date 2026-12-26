@@ -17,8 +17,7 @@ case "${1:-status}" in
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key><array>
-    <string>$UV</string><string>run</string><string>--project</string><string>$ROOT/engine</string>
-    <string>sma</string><string>serve</string>
+    <string>/bin/bash</string><string>$ROOT/scripts/engine-boot.sh</string>
   </array>
   <key>WorkingDirectory</key><string>$ROOT/engine</string>
   <key>RunAtLoad</key><true/>
@@ -32,7 +31,8 @@ case "${1:-status}" in
 </dict></plist>
 PL
     launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-    launchctl bootstrap "$DOMAIN" "$PLIST"
+    for _ in $(seq 20); do launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || break; sleep 0.5; done  # bootout returns early
+    launchctl bootstrap "$DOMAIN" "$PLIST" || { sleep 2; launchctl bootstrap "$DOMAIN" "$PLIST"; }
     echo "installed $PLIST (log: $LOGDIR/engine.log)"
     ;;
   uninstall)

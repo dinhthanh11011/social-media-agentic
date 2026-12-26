@@ -1,0 +1,36 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["playbook_md", "summary", "soft_changes", "experiment"],
+ "properties": {
+  "playbook_md": {"type": "string", "maxLength": 4000},
+  "summary": {"type": "string", "maxLength": 400},
+  "soft_changes": {
+   "type": "array", "maxItems": 3,
+   "items": {
+    "type": "object", "additionalProperties": false, "required": ["key", "value", "reason"],
+    "properties": {
+     "key": {"type": "string"},
+     "value": {"anyOf": [{"type": "number"}, {"type": "string"}, {"type": "boolean"}, {"type": "array", "items": {"type": "string"}}]},
+     "reason": {"type": "string", "maxLength": 300}
+    }
+   }
+  },
+  "experiment": {
+   "anyOf": [
+    {"type": "null"},
+    {
+     "type": "object", "additionalProperties": false, "required": ["dimension", "variants"],
+     "properties": {
+      "dimension": {"type": "string", "enum": ["hook", "length", "pace", "visual_style"]},
+      "variants": {
+       "type": "array", "minItems": 2, "maxItems": 3,
+       "items": {"type": "object", "additionalProperties": false, "required": ["name", "hint"],
+                 "properties": {"name": {"type": "string", "maxLength": 30}, "hint": {"type": "string", "maxLength": 200}}}
+      }
+     }
+    }
+   ]
+  }
+ }
+}

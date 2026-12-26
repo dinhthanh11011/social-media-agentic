@@ -105,7 +105,7 @@ class Notifications(_G):
     telegram: bool = False
     telegram_chat_id: str = Field("", max_length=40)  # your chat with the bot: message the bot, then open getUpdates
     events: list[str] = Field(default_factory=lambda: ["needs_human", "run_failed", "budget_blocked", "login_expired",
-                                                       "comment_drafted"])
+                                                       "comment_drafted", "proposal_ready", "upgrade_failed"])
 
 
 class AppConfig(_G):

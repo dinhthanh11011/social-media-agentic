@@ -55,6 +55,19 @@ class EngineState:
         state.extra["engage"] = EngageService(conn, bus, store, adapters, ClaudeDrafter(conn, store))
         from ..notify import MacSender, Notifier, TelegramSender
         state.extra["notifier"] = Notifier(conn, store, [MacSender(), TelegramSender(store)])
+        from ..insights.learn import LearnService, learner
+        state.extra["learn"] = LearnService(conn, bus, store, learner(conn, store))
+        from ..improve.build import Builder, ClaudeEditor, run_tests
+        from ..improve.gitops import Repo
+        from ..improve.upgrade import UpgradeWatch
+        code = Repo(Path(__file__).resolve().parents[3])  # the repo this engine runs from
+        state.extra["repo"], state.extra["home"] = code, home
+        from .. import budget
+        state.extra["builder"] = Builder(conn, bus, code, home, ClaudeEditor(store), run_tests,
+                                         allowed=lambda: budget.check(conn, store.resolve().values, None))
+        state.extra["upgrade"] = UpgradeWatch(conn, bus, code, home)
+        from ..improve.scout import ScoutService, searcher
+        state.extra["scout"] = ScoutService(conn, bus, store, searcher(conn, store))
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)
@@ -376,6 +389,8 @@ def create_app(state: EngineState) -> FastAPI:
     mount_connection_routes(app, state, A)
     from .insights import mount_insight_routes
     mount_insight_routes(app, state, A)
+    from .improve import mount_improve_routes
+    mount_improve_routes(app, state, A)
 
     @app.post("/notifications/test", dependencies=A)
     async def notification_test():
