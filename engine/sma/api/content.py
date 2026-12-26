@@ -1,10 +1,12 @@
 """Review routes: /content (what a run made) and /posts (where and when it goes out)."""
 import json
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..publish.calendar import schedule_ready
 from ..workflow.runner import InvalidTransition
 
 class ContentPatch(BaseModel):
@@ -97,8 +99,7 @@ def mount_content_routes(app: FastAPI, state, A) -> None:
         if step := gate_of(r):
             await state.runner.approve(r["run_id"], step)
         conn.execute("update content set status='ready' where id=? and status='needs_review'", (cid,))
-        if sched := state.extra.get("schedule_ready"):
-            sched()
+        schedule_ready(conn, state.store, datetime.now(timezone.utc))
         return changed(cid)
 
     @app.post("/content/{cid}/reject", dependencies=A)

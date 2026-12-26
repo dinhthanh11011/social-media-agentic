@@ -103,7 +103,8 @@ async def test_approve_releases_the_gate(client, state):
     cid = content(state.conn, channel(state.conn), rid)
     assert (await client.post(f"/content/{cid}/approve")).status_code == 200
     await wait_step(state.conn, rid, "caption_post", "succeeded")
-    assert (await client.get(f"/content/{cid}")).json()["status"] == "ready"
+    d = (await client.get(f"/content/{cid}")).json()
+    assert d["status"] == "scheduled" and len(d["posts"]) == 1 and d["posts"][0]["status"] == "scheduled"
 
 
 async def test_redo_passes_the_note_to_the_step(client, state):
