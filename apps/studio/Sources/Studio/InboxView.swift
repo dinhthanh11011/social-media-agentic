@@ -86,7 +86,7 @@ private struct CommentRow: View {
     private var icon: String {
         switch c.status {
         case "drafted": "pencil.circle"
-        case "failed": "exclamationmark.triangle"
+        case "failed", "unknown": "exclamationmark.triangle"
         case "sent": "checkmark.circle.fill"
         case "approved", "sending": "paperplane"
         case "skipped": "minus.circle"
@@ -97,6 +97,7 @@ private struct CommentRow: View {
         switch c.status {
         case "drafted": .orange
         case "failed": .red
+        case "unknown": .orange
         case "sent": .green
         case "approved", "sending": .accentColor
         default: .secondary
@@ -109,7 +110,10 @@ private struct CommentDetail: View {
     @Environment(AppModel.self) private var model
     @State private var draft = ""
 
-    private var editable: Bool { ["new", "drafted", "failed", "skipped"].contains(c.status) }
+    /// A comment by one of your own accounts is never answered, so it cannot be edited or sent either.
+    private var editable: Bool {
+        ["new", "drafted", "failed", "skipped"].contains(c.status) && c.error != "written by one of your own accounts"
+    }
 
     var body: some View {
         Form {
@@ -132,6 +136,15 @@ private struct CommentDetail: View {
                     Label(e, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
                 }
             } header: { Text("Reply") }
+            if c.status == "unknown" {
+                Section {
+                    HStack {
+                        Spacer()
+                        Button("Mark done") { model.act { try await $0.skipReply(c.id); await model.reloadComments() } }
+                            .help("You checked the comment on YouTube; nothing more to do")
+                    }
+                }
+            }
             if editable {
                 Section {
                     HStack {

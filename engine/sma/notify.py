@@ -10,6 +10,7 @@ import httpx
 from . import secrets
 
 log = logging.getLogger("sma.notify")
+logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logs request URLs at INFO, and a Telegram URL holds the token
 WINDOW = timedelta(minutes=10)
 TITLE = "Social Agentic"
 # kind -> how a group of them reads: "4 more posts need you"
@@ -90,7 +91,8 @@ class Notifier:
             self.told.pop(("run", rid), None)  # moving again: a later failure is news
             return None
         if type == "budget.blocked":
-            return "budget_blocked", f"The monthly budget stopped {p.get('what') or 'work'}"
+            return self._once(("budget", p.get("channel_id")), p.get("month") or "", "budget_blocked",
+                              f"The monthly budget stopped {p.get('what') or 'work'}")
         if type == "account.updated":
             r = self.conn.execute("select a.handle, a.display_name, a.health, pl.name platform from account a "
                                   "join platform pl on pl.id=a.platform_id where a.id=?", (p.get("id"),)).fetchone()
@@ -124,14 +126,15 @@ class Notifier:
             self.last_sent[kind] = now
             await self._send(kind, line)
         else:
-            self.pending.setdefault(kind, []).append(line)
+            held = self.pending.setdefault(kind, [0, ""])  # a count and the latest line: a burst never grows memory
+            held[0], held[1] = held[0] + 1, line
 
     async def tick(self, now: datetime) -> None:
-        for kind, lines in list(self.pending.items()):
-            if lines and now - self.last_sent.get(kind, now) >= WINDOW:
-                self.pending[kind] = []
+        for kind, (count, latest) in list(self.pending.items()):
+            if count and now - self.last_sent.get(kind, now) >= WINDOW:
+                del self.pending[kind]
                 self.last_sent[kind] = now
-                text = lines[0] if len(lines) == 1 else f"{len(lines)} more {PLURAL.get(kind, 'things need you')}. Latest: {lines[-1]}"
+                text = latest if count == 1 else f"{count} more {PLURAL.get(kind, 'things need you')}. Latest: {latest}"
                 await self._send(kind, text)
 
     async def _send(self, kind: str, text: str) -> list[str]:

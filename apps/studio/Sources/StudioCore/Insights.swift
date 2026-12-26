@@ -70,9 +70,9 @@ public struct PostMetrics: Codable, Identifiable, Sendable, Hashable {
     }
     public static let milestoneHours: [String: Double] = ["1h": 1, "24h": 24, "72h": 72, "7d": 168]
 
-    /// The five videos with the most views at 72 hours.
+    /// The five videos with the most views at 72 hours. A late reading is left out: it had more time than the others.
     public static func top(_ posts: [PostMetrics], by milestone: String = "72h", count: Int = 5) -> [PostMetrics] {
-        Array(posts.filter { $0.views(at: milestone) != nil }
+        Array(posts.filter { $0.views(at: milestone) != nil && !$0.isLate(milestone) }
             .sorted { ($0.views(at: milestone) ?? 0) > ($1.views(at: milestone) ?? 0) }.prefix(count))
     }
 }
@@ -124,5 +124,5 @@ public struct CommentItem: Codable, Identifiable, Sendable, Hashable {
         videoTitle = try c.decodeIfPresent(String.self, forKey: .videoTitle)
     }
     /// Waits for the user: a draft to send or skip, or a reply that failed.
-    public var needsUser: Bool { status == "drafted" || status == "failed" }
+    public var needsUser: Bool { status == "drafted" || status == "failed" || status == "unknown" }
 }

@@ -123,3 +123,21 @@ async def test_the_drafter_records_its_cost_and_skips_a_broken_answer(state, mon
     assert await d.draft("prompt", ch) == {"action": "reply", "text": "Hi!"}
     assert (await d.draft("prompt", ch))["action"] == "skip"
     assert state.conn.execute("select round(sum(usd), 4) from cost_entry where channel_id=?", (ch,)).fetchone()[0] == 0.004
+
+
+async def test_a_comment_by_your_own_account_cannot_be_sent(client, state):
+    cid = a_comment(state.conn, status="skipped", text="Hi")
+    state.conn.execute("update comment set error='written by one of your own accounts' where id=?", (cid,))
+    assert (await client.post(f"/comments/{cid}/send")).status_code == 409
+    assert (await client.patch(f"/comments/{cid}", json={"reply_text": "Hello"})).status_code == 409
+
+
+async def test_a_reply_that_may_be_online_cannot_be_resent(client, state):
+    cid = a_comment(state.conn, status="unknown")
+    assert (await client.post(f"/comments/{cid}/send")).status_code == 409
+    assert (await client.post(f"/comments/{cid}/skip")).json()["status"] == "skipped"  # a person checked it
+
+
+async def test_list_limits_are_clamped(client, state):
+    assert (await client.get("/comments", params={"limit": 10**9})).status_code == 422
+    assert (await client.get("/metrics/posts", params={"limit": 0})).status_code == 422

@@ -143,3 +143,36 @@ async def test_a_failing_read_is_not_repeated_every_tick(world):
     await s.tick(T0 + timedelta(hours=2))
     await s.tick(T0 + timedelta(hours=2, seconds=15))
     assert len(r.post_calls) == 1
+
+
+async def test_a_post_without_numbers_is_asked_again_only_hourly(world):
+    conn, _, pids = world
+
+    class Nothing(Reader):
+        async def post_metrics(self, account_id, ids):
+            self.post_calls.append(sorted(ids))
+            return {}  # a TikTok inbox draft, or a deleted video
+
+    r = Nothing()
+    s = service(conn, r)
+    await s.tick(T0 + timedelta(hours=2))
+    await s.tick(T0 + timedelta(hours=2, seconds=15))
+    assert len(r.post_calls) == 1
+    await s.tick(T0 + timedelta(hours=3, seconds=1))
+    assert len(r.post_calls) == 2
+
+
+async def test_a_post_without_numbers_leaves_the_list_after_a_week(world):
+    conn, _, pids = world
+
+    class Nothing(Reader):
+        async def post_metrics(self, account_id, ids):
+            self.post_calls.append(sorted(ids))
+            return {}
+
+    r = Nothing()
+    await service(conn, r).tick(T0 + timedelta(days=8))
+    got = rows(conn)
+    assert {(x["milestone"], x["views"]) for x in got} == {("7d", None)}
+    await service(conn, r).tick(T0 + timedelta(days=9))
+    assert len(r.post_calls) == 1

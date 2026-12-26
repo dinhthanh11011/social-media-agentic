@@ -25,6 +25,7 @@ final class InsightsTests: XCTestCase {
         let p = try JSONDecoder().decode([PostMetrics].self, from: Data(json.utf8))[0]
         XCTAssertTrue(p.isLate("72h"))
         XCTAssertFalse(p.isLate("24h"))
+        XCTAssertTrue(PostMetrics.top([p]).isEmpty)  // a late 72 h reading is not ranked against on-time ones
     }
 
     func testSeriesDecodes() throws {

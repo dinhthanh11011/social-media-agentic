@@ -45,6 +45,7 @@ def _serve(port: int) -> None:
     async def _startup():
         await state.runner.resume_incomplete()
         state.extra["publisher"].recover()
+        state.extra["engage"].recover()
         asyncio.get_running_loop().create_task(Scheduler(state.runner, state.extra["publisher"], 15.0,
                                                       *(state.extra[k] for k in ("metrics", "engage", "notifier") if k in state.extra)).loop())
         asyncio.get_running_loop().create_task(state.extra["notifier"].run(state.bus))

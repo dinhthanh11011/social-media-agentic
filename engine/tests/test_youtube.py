@@ -355,18 +355,29 @@ async def test_metrics_leave_quota_for_uploads(connected, conn):
     from sma.publish.quota import QuotaBook
     p = conn.execute("insert into platform(key, name) values ('youtube','YouTube')").lastrowid
     conn.execute("insert into account(id, platform_id, handle) values (7, ?, 'why')", (p,))
+    conn.execute("insert into account(id, platform_id, handle) values (8, ?, 'vi')", (p,))
     store = ConfigStore(conn)
-    store.set("global", None, "publishing.youtube_daily_units", 100)
+    store.set("global", None, "publishing.youtube_daily_units", 10000)
+    store.set("global", None, "cadence.max_per_day", 3)  # room kept for three uploads: 4800 units
     book = QuotaBook(conn, store)
-    book.add(7, 79)  # uploads already used most of today's units
+    book.add(8, 5199)  # the other channel of the same Google Cloud project spent most of it
     s = Stats(analytics=False)
     a = youtube.YouTubeAdapter(transport=httpx.MockTransport(s), quota=book)
-    await a.post_metrics(7, ["v1"])  # 79 + 1 = 80: still within 80 %
+    await a.post_metrics(7, ["v1"])  # 5199 + 1 = 5200: the last unit reads may use
     with pytest.raises(RetryLater):
         await a.post_metrics(7, ["v2"])
-    assert s.video_calls == [1] and book.spent(7) == 80
-    book2 = QuotaBook(conn, store)  # the count lives in the database, not in memory
-    assert book2.spent(7) == 80
+    assert s.video_calls == [1] and book.spent(7) == 5200 == book.spent(8)  # one count for the whole project
+    assert QuotaBook(conn, store).spent(7) == 5200  # the count lives in the database, not in memory
+
+
+async def test_a_small_quota_still_keeps_a_fifth(connected, conn):
+    from sma.config.store import ConfigStore
+    from sma.publish.quota import QuotaBook
+    store = ConfigStore(conn)
+    store.set("global", None, "publishing.youtube_daily_units", 100000)  # a raised quota: the fifth is the bigger reserve
+    book = QuotaBook(conn, store)
+    book.add(7, 80000)
+    assert not book.may_read(7, 1)
 
 
 def thread(cid, text, author, when, video="v1"):

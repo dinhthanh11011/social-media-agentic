@@ -141,3 +141,21 @@ async def test_test_message_route(conn):
         r = await c.post("/notifications/test")
     assert r.status_code == 200 and r.json()["sent_to"] == ["fake"] and sent
     s.conn.close()
+
+
+async def test_budget_stops_are_told_once_and_pending_stays_small(conn, store):
+    b = Box()
+    n = notifier(conn, store, b)
+    for i in range(50):
+        await n.handle("budget.blocked", {"channel_id": 1, "what": "comment replies"}, T0 + timedelta(seconds=i))
+    assert len(b.got) == 1
+    for i in range(500):
+        await n.handle(*post(i), T0 + timedelta(seconds=i))
+    assert len(n.pending["needs_human"]) <= 2
+    await n.tick(T0 + timedelta(hours=1))
+    assert b.got[-1].startswith("499 more posts need you")
+
+
+def test_httpx_never_logs_request_urls():
+    import sma.notify  # noqa: F401
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING

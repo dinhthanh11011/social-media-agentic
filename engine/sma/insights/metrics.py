@@ -22,6 +22,7 @@ class MetricsService:
     def __init__(self, conn, bus, store, adapters: dict):
         self.conn, self.bus, self.store, self.adapters = conn, bus, store, adapters
         self.skip_until: dict[int, datetime] = {}  # account -> when its platform said to come back
+        self.missing_until: dict[int, datetime] = {}  # post -> when to ask again for numbers that did not come
 
     def _adapter(self, key: str, method: str):
         a = self.adapters.get(key)
@@ -60,6 +61,8 @@ class MetricsService:
             keys[r["account_id"]] = r["key"]
             posted = datetime.fromisoformat(r["posted_at"])
             posted = posted if posted.tzinfo else posted.replace(tzinfo=timezone.utc)
+            if self.missing_until.get(r["id"], now) > now:
+                continue
             for m in due_milestones(posted, set((r["taken"] or "").split(",")) - {""}, now):
                 due.setdefault(r["account_id"], []).append((r, m, (now - posted).total_seconds() / 3600))
         changed = set()
@@ -68,8 +71,16 @@ class MetricsService:
                 continue
             if (items := due.get(account_id)) and (a := self._adapter(key, "post_metrics")):
                 got = await self._guard(account_id, now, a.post_metrics(account_id, [r["platform_post_id"] for r, _, _ in items]))
-                for r, m, age in items if got else []:
+                for r, m, age in items if got is not None else []:
                     if (x := got.get(r["platform_post_id"])) is None:
+                        # No numbers (a TikTok draft never posted, a deleted video): ask again in an hour, and after the
+                        # last milestone write an empty row so the post leaves the list.
+                        if m == "7d":
+                            self.conn.execute("insert or ignore into metric_snapshot(post_id, account_id, channel_id, milestone, "
+                                              "age_hours, ts) values (?,?,?,?,?,?)",
+                                              (r["id"], account_id, r["channel_id"], m, round(age, 2), now.isoformat()))
+                        else:
+                            self.missing_until[r["id"]] = now + timedelta(hours=1)
                         continue
                     self.conn.execute(
                         "insert or ignore into metric_snapshot(post_id, account_id, channel_id, milestone, age_hours, ts, views, "

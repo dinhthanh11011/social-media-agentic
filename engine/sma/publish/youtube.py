@@ -18,6 +18,7 @@ import httpx
 
 from .. import secrets
 from ..workflow.errors import RetryLater
+from .quota import UPLOAD_UNITS
 from .base import (AccountMetrics, AccountStatus, Comment, LoginExpired, MaybeOnline, Metrics, NeedsHuman, NeedsScope, Post,
                    Published, fit, tags)
 
@@ -30,7 +31,6 @@ API = "https://www.googleapis.com/youtube/v3"
 SCOPE = ("https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl "
          "https://www.googleapis.com/auth/yt-analytics.readonly")  # watch time; a login without it just has none
 ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
-UPLOAD_UNITS = 1600  # what an upload has long cost; counting it high keeps more room for the next one
 RETRY = {500, 502, 503, 504}
 QUOTA = {"quotaExceeded", "uploadLimitExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}
 

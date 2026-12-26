@@ -2,10 +2,10 @@
 import json
 from datetime import datetime, timedelta, timezone
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..insights.engage import problems
+from ..insights.engage import OWN, problems
 from ..workflow.runner import InvalidTransition
 
 SNAP_COLS = ("views", "likes", "comments", "shares", "watch_time_s", "avg_view_s", "age_hours", "ts")
@@ -39,7 +39,7 @@ def mount_insight_routes(app: FastAPI, state, A) -> None:
         return d
 
     @app.get("/comments", dependencies=A)
-    async def comments(status: str | None = None, account_id: int | None = None, limit: int = 200):
+    async def comments(status: str | None = None, account_id: int | None = None, limit: int = Query(200, ge=1, le=1000)):
         q, args = ("select c.*, ct.title video_title from comment c left join post p on p.id=c.post_id "
                    "left join content ct on ct.id=p.content_id where 1=1"), []
         for cond, v in (("c.status=?", status), ("c.account_id=?", account_id)):
@@ -51,12 +51,17 @@ def mount_insight_routes(app: FastAPI, state, A) -> None:
     async def one_comment(cid: int):
         return comment(cid)
 
+    def not_own(c: dict) -> None:
+        if c.get("error") == OWN:
+            raise InvalidTransition("one of your own accounts wrote this comment: the app never answers its own accounts")
+
     @app.patch("/comments/{cid}", dependencies=A)
     async def edit_reply(cid: int, b: ReplyPatch):
         c = comment(cid)
+        not_own(c)
         if c["status"] not in ("new", "drafted", "failed", "skipped"):
             raise InvalidTransition(f"this reply is {c['status']}")
-        if why := problems(b.reply_text, banned_of(c["account_id"])):
+        if why := problems(b.reply_text, banned_of(c["account_id"]), c["text"]):
             raise HTTPException(422, why)
         conn.execute("update comment set reply_text=?, status=case when status='new' then 'drafted' else status end where id=?",
                      (b.reply_text.strip(), cid))
@@ -65,9 +70,10 @@ def mount_insight_routes(app: FastAPI, state, A) -> None:
     @app.post("/comments/{cid}/send", dependencies=A)
     async def send_reply(cid: int):
         c = comment(cid)
+        not_own(c)
         if c["status"] not in ("drafted", "failed", "skipped"):
             raise InvalidTransition(f"this reply is {c['status']} and cannot be sent")
-        if why := problems(c["reply_text"] or "", banned_of(c["account_id"])):
+        if why := problems(c["reply_text"] or "", banned_of(c["account_id"]), c["text"]):
             raise HTTPException(422, why)
         conn.execute("update comment set status='approved', error=null, send_after=? where id=?",
                      (datetime.now(timezone.utc).isoformat(), cid))
@@ -76,7 +82,7 @@ def mount_insight_routes(app: FastAPI, state, A) -> None:
     @app.post("/comments/{cid}/skip", dependencies=A)
     async def skip_reply(cid: int):
         if not conn.execute("update comment set status='skipped', error='skipped by a person' where id=? and status in "
-                            "('new','drafted','failed')", (cid,)).rowcount:
+                            "('new','drafted','failed','unknown')", (cid,)).rowcount:
             raise InvalidTransition(f"this reply is {comment(cid)['status']} and cannot be skipped")
         return changed(cid)
 
@@ -117,7 +123,7 @@ def mount_insight_routes(app: FastAPI, state, A) -> None:
         return out
 
     @app.get("/metrics/posts", dependencies=A)
-    async def posts(channel_id: int | None = None, limit: int = 200):
+    async def posts(channel_id: int | None = None, limit: int = Query(200, ge=1, le=1000)):
         q = ("select p.id post_id, p.content_id, c.title, c.channel_id, pl.key platform, a.handle, p.url, p.posted_at "
              "from post p join content c on c.id=p.content_id join account a on a.id=p.account_id "
              "join platform pl on pl.id=a.platform_id where p.status='published'")
