@@ -9,8 +9,8 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 | 1. Nền (engine + Studio khung) | [2026-12-25-phase1-foundation.md](2026-12-25-phase1-foundation.md) | xong 2026-12-25, trừ ô bootstrap trên máy sạch |
 | 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | xong 2026-12-26 |
 | 3. Đăng bài | [2026-12-26-phase3-review-publish.md](2026-12-26-phase3-review-publish.md) | xong 2026-12-26, trừ ô đăng 5 video thật |
-| 4. Tương tác + số liệu | [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-metrics.md) | dựng xong 2026-12-26; còn 3 việc cần người dùng (xem dưới) |
-| 5. Học + tự cải thiện | viết sau khi xong GĐ 4 | — |
+| 4. Tương tác + số liệu | [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-metrics.md) | xong 2026-12-26 |
+| 5. Học + tự cải thiện | [2026-12-26-phase5-learn-improve.md](2026-12-26-phase5-learn-improve.md) | đang làm |
 | 6. Nhiều kênh + kênh tiếng Việt | viết sau khi xong GĐ 5 | — |
 
 ## Giai đoạn 1: Nền
