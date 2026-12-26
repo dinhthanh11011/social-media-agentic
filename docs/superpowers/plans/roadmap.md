@@ -10,7 +10,7 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 | 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | xong 2026-12-26 |
 | 3. Đăng bài | [2026-12-26-phase3-review-publish.md](2026-12-26-phase3-review-publish.md) | xong 2026-12-26, trừ ô đăng 5 video thật |
 | 4. Tương tác + số liệu | [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-metrics.md) | xong 2026-12-26 |
-| 5. Học + tự cải thiện | [2026-12-26-phase5-learn-improve.md](2026-12-26-phase5-learn-improve.md) | đang làm |
+| 5. Học + tự cải thiện | [2026-12-26-phase5-learn-improve.md](2026-12-26-phase5-learn-improve.md) | dựng xong 2026-12-26, chờ nghiệm thu |
 | 6. Nhiều kênh + kênh tiếng Việt | viết sau khi xong GĐ 5 | — |
 
 ## Giai đoạn 1: Nền
@@ -90,10 +90,14 @@ Kế hoạch: [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-met
 
 ## Giai đoạn 5: Học + tự cải thiện (tiêu chí sơ bộ)
 
-- [ ] `learn` cập nhật playbook của kênh, và playbook được đưa vào prompt script/storyboard
-- [ ] Thử nghiệm A/B: tạo biến thể, đăng xen kẽ, kết luận trên số liệu 72 h
-- [ ] Trang Proposals; đề xuất loại skill/code tạo trên git branch, chạy test, duyệt thì merge, engine khởi động lại và tự rollback nếu lỗi
-- [ ] `rnd_scout` chạy hằng tuần và tạo đề xuất có nguồn
+- [x] `learn` cập nhật playbook của kênh, và playbook được đưa vào prompt script/storyboard
+  - Bằng chứng (2026-12-26): engine tạm với 6 video mẫu, `POST /learn/run` bằng Claude thật → playbook viết lại có trích số, ghi "early sign" khi mới 3 video; prompt `script` dựng lại chứa playbook và dòng "This video tests …". Engine thật: lần chạy đầu viết playbook gốc (chưa có số liệu → chỉ ghi mặc định chưa kiểm chứng) và đề xuất A/B về hook (đang chạy). `tests/test_learn.py` (9 test)
+- [x] Thử nghiệm A/B: tạo biến thể, đăng xen kẽ, kết luận trên số liệu 72 h
+  - Bằng chứng: engine tạm, tạo thử nghiệm qua API, 4 run liên tiếp → drawn, photo, drawn, photo (`run.params_json`); nạp số 72 h → `finished`, drawn thắng 65 %. Ảnh: `docs/notes/phase5/analytics-experiments.png`. `tests/test_experiments.py`
+- [x] Trang Proposals; đề xuất loại skill/code tạo trên git branch, chạy test, duyệt thì merge, engine khởi động lại và tự rollback nếu lỗi
+  - Bằng chứng: bản clone tạm + vòng lặp thay launchd. (a) Claude thật dựng đề xuất "Say the engine version" trên `proposal/1`, 396 test xanh → Apply → merge, engine thoát 1 lần, chạy code mới (`engine.started` có `version`), `applied`, có `app.db.before-p1`. (b) đề xuất làm hỏng import → 3 lần khởi động lỗi, lần 4 `engine-boot.sh` reset về e2c68c7, engine lên lại, `rolled_back`, thông báo macOS "…was rolled back". Log: `docs/notes/phase5/rollback-acceptance.log`; ảnh `docs/notes/phase5/proposals.png`
+- [x] `rnd_scout` chạy hằng tuần và tạo đề xuất có nguồn
+  - Bằng chứng: engine thật, lần chạy đầu → 7 ý tưởng miễn phí, mỗi ý ≥ 1 nguồn (VieNeu-TTS v3, Cloudflare FLUX khi Gemini hết quota, TikTok `is_aigc`, …); learn + scout tốn $0.19
 
 ## Giai đoạn 6: Nhiều kênh + kênh tiếng Việt (tiêu chí sơ bộ)
 
