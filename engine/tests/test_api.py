@@ -192,3 +192,17 @@ async def test_run_detail_lists_live_agent_terminals(client, state, tmp_path):
     state.bus.publish("step.terminal", {"run_id": rid, "step_id": "a", "terminal_id": "gone"})
     state.bus.publish("step.terminal", {"run_id": rid, "step_id": "a", "terminal_id": t.id})
     assert (await client.get(f"/runs/{rid}")).json()["terminals"] == {"a": t.id}
+
+
+async def test_a_channel_also_posts_to_other_accounts(client):
+    t = (await client.post("/platforms", json={"key": "tiktok", "name": "TikTok"})).json()
+    y = (await client.post("/platforms", json={"key": "youtube", "name": "YouTube"})).json()
+    a = (await client.post("/accounts", json={"platform_id": t["id"], "handle": "why"})).json()
+    b = (await client.post("/accounts", json={"platform_id": y["id"], "handle": "Why? (YouTube)"})).json()
+    c = (await client.post("/channels", json={"account_id": a["id"], "name": "Why?"})).json()
+    assert c["also_post_to"] == []
+    r = await client.patch(f"/channels/{c['id']}", json={"also_post_to": [b["id"], a["id"], b["id"]]})
+    assert r.status_code == 200 and r.json()["also_post_to"] == [b["id"]]  # its own account and repeats are dropped
+    assert (await client.get(f"/channels/{c['id']}")).json()["also_post_to"] == [b["id"]]
+    assert (await client.patch(f"/channels/{c['id']}", json={"also_post_to": [999]})).status_code == 422
+    assert (await client.patch(f"/channels/{c['id']}", json={"also_post_to": []})).json()["also_post_to"] == []

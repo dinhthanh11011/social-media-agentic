@@ -34,6 +34,7 @@ class Channel:
     brand: dict = field(default_factory=dict)
     playbook_md: str = ""
     active: bool = True
+    also_post_to: list[int] = field(default_factory=list)  # other accounts every video of the channel goes to
 
 
 def _platform(r) -> Platform:
@@ -47,7 +48,7 @@ def _account(r) -> Account:
 
 def _channel(r) -> Channel:
     return Channel(r["id"], r["account_id"], r["name"], r["topic"], json.loads(r["persona_json"]),
-                   json.loads(r["brand_json"]), r["playbook_md"], bool(r["active"]))
+                   json.loads(r["brand_json"]), r["playbook_md"], bool(r["active"]), json.loads(r["also_post_to_json"]))
 
 
 def ensure_platform(conn: sqlite3.Connection, key: str, name: str) -> Platform:
@@ -95,7 +96,7 @@ def list_channels(conn) -> list[Channel]:
 
 
 _CHANNEL_COLS = {"name": "name", "topic": "topic", "persona": "persona_json", "brand": "brand_json",
-                 "playbook_md": "playbook_md", "active": "active", "account_id": "account_id"}
+                 "playbook_md": "playbook_md", "active": "active", "account_id": "account_id", "also_post_to": "also_post_to_json"}
 
 
 def update_channel(conn, channel_id: int, **fields) -> Channel:
@@ -105,5 +106,12 @@ def update_channel(conn, channel_id: int, **fields) -> Channel:
             raise ValueError(f"unknown channel field {k}")
         if k in ("persona", "brand"):
             v = json.dumps(v)
+        if k == "also_post_to":
+            own = fields.get("account_id") or conn.execute("select account_id from channel where id=?", (channel_id,)).fetchone()[0]
+            ids = list(dict.fromkeys(int(x) for x in v if int(x) != own))
+            known = {r[0] for r in conn.execute(f"select id from account where id in ({','.join('?' * len(ids))})", ids)} if ids else set()
+            if missing := [i for i in ids if i not in known]:
+                raise ValueError(f"no account {', '.join(map(str, missing))}")
+            v = json.dumps(ids)
         conn.execute(f"update channel set {col}=? where id=?", (v, channel_id))
     return get_channel(conn, channel_id)

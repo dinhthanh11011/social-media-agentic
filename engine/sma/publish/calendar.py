@@ -79,32 +79,33 @@ def schedule_ready(conn, store, now: datetime) -> int:
     Returns how many posts were made. Rejected or unreviewed videos never get here."""
     import json
     made = 0
-    rows = conn.execute("select c.*, ch.account_id from content c join channel ch on ch.id=c.channel_id "
+    rows = conn.execute("select c.*, ch.account_id, ch.also_post_to_json from content c join channel ch on ch.id=c.channel_id "
                         "where c.status='ready' order by c.id").fetchall()
     for c in rows:
         cfg = store.resolve(channel_id=c["channel_id"]).values
-        taken = [datetime.fromisoformat(r["scheduled_at"]) for r in conn.execute(
-            "select scheduled_at from post where account_id=? and scheduled_at is not null "
-            "and status in ('scheduled','publishing','published','needs_human')", (c["account_id"],))]
-        try:
-            at = next_slot(cfg.cadence, taken, now)
-        except ValueError as e:  # e.g. a paused channel: the video waits, the other channels go on
-            log.warning("content %s stays ready: %s", c["id"], e)
-            continue
         credits = json.loads(c["credits_json"] or "[]")
         caption = "\n".join([(c["caption"] or "").rstrip(), *credits]) if credits else (c["caption"] or "").rstrip()
         videos = json.loads(c["videos_json"] or "{}")
-        # A post cancelled earlier comes back when the video is approved again; any other post stays as it is.
-        cur = conn.execute(
-            "insert into post(content_id, account_id, status, scheduled_at, caption, format, adapter, ai_label) "
-            "values (?,?,'scheduled',?,?,?,?,1) on conflict(content_id, account_id) do update set status='scheduled', "
-            "scheduled_at=excluded.scheduled_at, caption=excluded.caption, format=excluded.format, "
-            "adapter=excluded.adapter, error=null where post.status='cancelled'",
-            (c["id"], c["account_id"], at.astimezone(timezone.utc).isoformat(), caption, next(iter(videos), "9x16"),
-             adapter_for(conn, c["account_id"])))
+        for account in [c["account_id"], *json.loads(c["also_post_to_json"] or "[]")]:
+            taken = [datetime.fromisoformat(r["scheduled_at"]) for r in conn.execute(
+                "select scheduled_at from post where account_id=? and scheduled_at is not null "
+                "and status in ('scheduled','publishing','published','needs_human')", (account,))]
+            try:
+                at = next_slot(cfg.cadence, taken, now)
+            except ValueError as e:  # e.g. a paused channel: the video waits, the other channels go on
+                log.warning("content %s waits for account %s: %s", c["id"], account, e)
+                continue
+            # A post cancelled earlier comes back when the video is approved again; any other post stays as it is.
+            cur = conn.execute(
+                "insert into post(content_id, account_id, status, scheduled_at, caption, format, adapter, ai_label) "
+                "values (?,?,'scheduled',?,?,?,?,1) on conflict(content_id, account_id) do update set status='scheduled', "
+                "scheduled_at=excluded.scheduled_at, caption=excluded.caption, format=excluded.format, "
+                "adapter=excluded.adapter, error=null where post.status='cancelled'",
+                (c["id"], account, at.astimezone(timezone.utc).isoformat(), caption, next(iter(videos), "9x16"),
+                 adapter_for(conn, account)))
+            made += cur.rowcount
         live = conn.execute("select count(*) n from post where content_id=? and status in "
                             "('scheduled','publishing','needs_human','failed')", (c["id"],)).fetchone()["n"]
         if live:
             conn.execute("update content set status='scheduled' where id=? and status='ready'", (c["id"],))
-        made += cur.rowcount
     return made

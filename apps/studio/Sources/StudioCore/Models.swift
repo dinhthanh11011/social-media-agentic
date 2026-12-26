@@ -115,9 +115,23 @@ public struct Channel: Codable, Identifiable, Sendable, Hashable {
     public var brand: JSONValue
     public var playbookMd: String
     public var active: Bool
+    /// Accounts on other platforms that every video of this channel also goes to.
+    public var alsoPostTo: [Int]
     enum CodingKeys: String, CodingKey {
         case id, name, topic, persona, brand, active
-        case accountId = "account_id", playbookMd = "playbook_md"
+        case accountId = "account_id", playbookMd = "playbook_md", alsoPostTo = "also_post_to"
+    }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        accountId = try c.decode(Int.self, forKey: .accountId)
+        name = try c.decode(String.self, forKey: .name)
+        topic = try c.decode(String.self, forKey: .topic)
+        persona = try c.decode(JSONValue.self, forKey: .persona)
+        brand = try c.decode(JSONValue.self, forKey: .brand)
+        playbookMd = try c.decode(String.self, forKey: .playbookMd)
+        active = try c.decode(Bool.self, forKey: .active)
+        alsoPostTo = try c.decodeIfPresent([Int].self, forKey: .alsoPostTo) ?? []  // engines before 2026-12-26
     }
 }
 

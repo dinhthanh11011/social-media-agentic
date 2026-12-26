@@ -107,3 +107,23 @@ def test_gap_across_the_spring_change_counts_real_minutes():
     taken = [datetime(2027, 3, 14, 6, 50, tzinfo=timezone.utc)]
     s = next_slot(c, taken, datetime(2027, 3, 14, 6, 55, tzinfo=timezone.utc)).astimezone(timezone.utc)
     assert s == datetime(2027, 3, 14, 7, 50, tzinfo=timezone.utc)
+
+
+def test_one_video_gets_a_post_on_every_account_of_its_channel(conn):
+    import json
+    from sma import repo
+    from sma.config.store import ConfigStore
+    from sma.publish.calendar import schedule_ready
+    t = conn.execute("insert into platform(key, name) values ('tiktok','TikTok')").lastrowid
+    y = conn.execute("insert into platform(key, name) values ('youtube','YouTube')").lastrowid
+    a = conn.execute("insert into account(platform_id, handle) values (?, 'why')", (t,)).lastrowid
+    b = conn.execute("insert into account(platform_id, handle) values (?, 'why-yt')", (y,)).lastrowid
+    ch = conn.execute("insert into channel(account_id, name) values (?, 'Why?')", (a,)).lastrowid
+    repo.update_channel(conn, ch, also_post_to=[b])
+    cid = conn.execute("insert into content(channel_id, title, caption, credits_json, status) values (?,?,?,?,'ready')",
+                       (ch, "t", "Body", json.dumps(["Music: M"]))).lastrowid
+    assert schedule_ready(conn, ConfigStore(conn), ny(2027, 3, 1, 8, 0)) == 2
+    rows = conn.execute("select account_id, caption, status from post where content_id=? order by account_id", (cid,)).fetchall()
+    assert [r["account_id"] for r in rows] == [a, b] and {r["caption"] for r in rows} == {"Body\nMusic: M"}
+    assert conn.execute("select status from content where id=?", (cid,)).fetchone()["status"] == "scheduled"
+    assert schedule_ready(conn, ConfigStore(conn), ny(2027, 3, 1, 8, 0)) == 0
