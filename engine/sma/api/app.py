@@ -356,6 +356,9 @@ def create_app(state: EngineState) -> FastAPI:
             sender.cancel()
             await asyncio.gather(sender, return_exceptions=True)
 
+    from .content import mount_content_routes
+    mount_content_routes(app, state, A)
+
     if state.terminals is not None:
         from ..agents.terminals import mount_terminal_routes
         mount_terminal_routes(app, state, A, _token_ok)

@@ -1,3 +1,4 @@
+import json
 import subprocess
 
 import pytest
@@ -11,8 +12,9 @@ from sma.workflow.errors import StepFailed
 from .test_writing import BOARD, INPUTS
 
 N = len(BOARD["scenes"])
-IN = {**INPUTS, "storyboard": BOARD, "render": {"mp4": "/x/video.mp4"}, "music": {"credit": "Music: M"},
-      "visuals": {"credits": ["Ann / CC BY 4.0"]}, "qc": {"passed": True}}
+IN = {**INPUTS, "storyboard": BOARD, "render": {"mp4": "/x/video.mp4", "videos": {"9x16": "/x/video.mp4", "16x9": "/x/video-16x9.mp4"}},
+      "music": {"credit": "Music: M"}, "visuals": {"credits": ["Ann / CC BY 4.0"]},
+      "qc": {"passed": True, "score": 7.5, "issues": [{"scene": 1, "problem": "p", "fix": "f"}]}}
 
 
 def clip(path, size="1080x1920", secs=6, sound="sine=frequency=300:sample_rate=48000", volume="-13dB", picture="testsrc2"):
@@ -95,7 +97,11 @@ async def test_caption_post_fills_the_content_row(make_ctx, agent, conn):
     out = await step.caption_post(ctx)
     row = conn.execute("select * from content").fetchone()
     assert row["id"] == out["content_id"] and row["ai_label"] == 1 and row["status"] == "needs_review" and row["video_path"] == "/x/video.mp4"
-    assert "Music: M" in row["caption"] and "Photo: Ann / CC BY 4.0" in row["caption"] and "Photo: Ann / CC BY 4.0" in out["youtube_description"]
+    # The caption a person edits holds no credits: they are kept apart and added when the post goes out.
+    assert row["caption"] == "What tastes salty?" and json.loads(row["credits_json"]) == ["Music: M", "Photo: Ann / CC BY 4.0"]
+    assert "Photo: Ann / CC BY 4.0" in out["youtube_description"] and row["youtube_description"] == out["youtube_description"]
+    assert json.loads(row["videos_json"]) == {"9x16": "/x/video.mp4", "16x9": "/x/video-16x9.mp4"}
+    assert row["qc_score"] == 7.5 and json.loads(row["qc_issues_json"])[0]["scene"] == 1
     ctx.inputs = {**IN, "qc": {"passed": False}}
     await step.caption_post(ctx)
     assert [r["status"] for r in conn.execute("select status from content")] == ["needs_review"]

@@ -100,13 +100,19 @@ class Runner:
             self._set_step(run_id, r["step_id"], status="cancelled", finished_at=now_iso())
         self._set_run(run_id, status="cancelled", error=error, finished_at=now_iso())
 
-    async def rerun_from(self, run_id: int, step_id: str) -> None:
+    async def rerun_from(self, run_id: int, step_id: str, auto: dict | None = None) -> None:
         channel_id = self.conn.execute("select channel_id from run where id=?", (run_id,)).fetchone()["channel_id"]
         cfg = self.store.resolve(channel_id=channel_id).values
         if not budget.check(self.conn, cfg, channel_id, self.store.resolve().values):
             raise InvalidTransition("the monthly budget is used up; raise it in Settings to run this again")
-        self._set_auto(run_id, {})
+        self._set_auto(run_id, auto or {})
         await self._reset_from(run_id, step_id)
+
+    async def redo(self, run_id: int, step_id: str, note: str) -> None:
+        """A person sends the run back to `step_id` with a note, through the same path a later check uses."""
+        if step_id not in {s.id for s in self._wf_for_run(run_id).steps}:
+            raise InvalidTransition(f"this run has no step {step_id}")
+        await self.rerun_from(run_id, step_id, {"notes": {step_id: {"person": note}}} if note.strip() else None)
 
     def _auto(self, run_id: int) -> dict:
         r = self.conn.execute("select params_json from run where id=?", (run_id,)).fetchone()

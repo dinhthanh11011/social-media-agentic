@@ -1,0 +1,121 @@
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from sma import paths
+from sma.api.app import EngineState, create_app
+from sma.workflow import steps
+
+H = {"Authorization": "Bearer test-token"}
+
+
+@steps.step_type("test.write")
+async def _write(ctx):
+    with (ctx.run_dir / "feedback").open("a") as f:
+        f.write("|".join(ctx.feedback) + "\n")
+    return {}
+
+
+REVIEWED = """name: reviewed
+steps:
+  - {id: script, type: test.write}
+  - {id: storyboard, type: demo.sleep, needs: [script], params: {seconds: 0, ticks: 1}}
+  - {id: caption_post, type: demo.sleep, needs: [storyboard], gate: true, params: {seconds: 0, ticks: 1}}
+"""
+
+
+@pytest.fixture
+def state():
+    s = EngineState.open(paths.home())
+    yield s
+    s.conn.close()
+
+
+@pytest.fixture
+async def client(state):
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(state)), base_url="http://t",
+                                 headers=H) as c:
+        yield c
+
+
+def channel(conn) -> int:
+    p = conn.execute("insert into platform(key, name) values ('tiktok','TikTok')").lastrowid
+    a = conn.execute("insert into account(platform_id, handle) values (?, 'why')", (p,)).lastrowid
+    return conn.execute("insert into channel(account_id, name) values (?, 'Why?')", (a,)).lastrowid
+
+
+def content(conn, ch, run_id=None, status="needs_review") -> int:
+    return conn.execute(
+        "insert into content(channel_id, run_id, title, caption, hashtags_json, credits_json, status, qc_score, "
+        "qc_issues_json, videos_json) values (?,?,?,?,?,?,?,?,?,?)",
+        (ch, run_id, "Why is ice slippery?", "Body", json.dumps(["#science"]),
+         json.dumps(["Music: Calm by A (CC BY)", "Photo: B / Pexels"]), status, 7.5,
+         json.dumps([{"scene": 2, "problem": "small text", "fix": "bigger"}]), json.dumps({"9x16": "/v.mp4"}))).lastrowid
+
+
+async def wait_step(conn, run_id, step, status, timeout=5.0):
+    end = asyncio.get_running_loop().time() + timeout
+    while True:
+        r = conn.execute("select status from step_run where run_id=? and step_id=?", (run_id, step)).fetchone()
+        if r and r["status"] == status:
+            return
+        if asyncio.get_running_loop().time() > end:
+            raise AssertionError(f"{step} is {r and r['status']}, not {status}")
+        await asyncio.sleep(0.01)
+
+
+async def test_content_list_and_detail(client, state):
+    cid = content(state.conn, channel(state.conn))
+    assert [c["id"] for c in (await client.get("/content", params={"status": "needs_review"})).json()] == [cid]
+    assert (await client.get("/content", params={"status": "ready"})).json() == []
+    d = (await client.get(f"/content/{cid}")).json()
+    assert d["videos"] == {"9x16": "/v.mp4"} and d["qc_score"] == 7.5 and d["qc_issues"][0]["scene"] == 2
+    assert d["hashtags"] == ["#science"]
+    assert (await client.get("/content/999")).status_code == 404
+
+
+async def test_edit_caption_keeps_credits(client, state):
+    cid = content(state.conn, channel(state.conn))
+    r = await client.patch(f"/content/{cid}", json={"caption": "A new body", "hashtags": ["#ice"], "title": "Ice!"})
+    assert r.status_code == 200
+    d = (await client.get(f"/content/{cid}")).json()
+    assert d["caption"] == "A new body" and d["title"] == "Ice!" and d["hashtags"] == ["#ice"]
+    assert d["credits"] == ["Music: Calm by A (CC BY)", "Photo: B / Pexels"]
+    assert d["post_text"].startswith("A new body") and d["post_text"].endswith("Music: Calm by A (CC BY)\nPhoto: B / Pexels")
+    r = await client.patch(f"/content/{cid}", json={"credits": []})  # credits are not editable
+    assert r.status_code == 422
+
+
+async def test_reject_never_reaches_the_calendar(client, state):
+    cid = content(state.conn, channel(state.conn))
+    assert (await client.post(f"/content/{cid}/reject", json={"reason": "off topic"})).status_code == 200
+    assert (await client.get(f"/content/{cid}")).json()["status"] == "rejected"
+    assert (await client.post(f"/content/{cid}/approve")).status_code == 409
+    assert state.conn.execute("select count(*) n from post").fetchone()["n"] == 0
+
+
+async def test_approve_releases_the_gate(client, state):
+    state.workflows.save(REVIEWED, set(steps.registry()))
+    rid = await state.runner.start("reviewed", None)
+    await wait_step(state.conn, rid, "caption_post", "waiting_approval")
+    cid = content(state.conn, channel(state.conn), rid)
+    assert (await client.post(f"/content/{cid}/approve")).status_code == 200
+    await wait_step(state.conn, rid, "caption_post", "succeeded")
+    assert (await client.get(f"/content/{cid}")).json()["status"] == "ready"
+
+
+async def test_redo_passes_the_note_to_the_step(client, state):
+    state.workflows.save(REVIEWED, set(steps.registry()))
+    rid = await state.runner.start("reviewed", None)
+    await wait_step(state.conn, rid, "caption_post", "waiting_approval")
+    cid = content(state.conn, channel(state.conn), rid)
+    r = await client.post(f"/content/{cid}/redo", json={"from": "script", "note": "Open with the question."})
+    assert r.status_code == 200
+    await asyncio.sleep(0.05)
+    await wait_step(state.conn, rid, "caption_post", "waiting_approval")
+    assert (paths.runs_dir() / str(rid) / "feedback").read_text().splitlines() == ["", "Open with the question."]
+    assert (await client.get(f"/content/{cid}")).json()["status"] == "draft"
+    bad = await client.post(f"/content/{cid}/redo", json={"from": "render", "note": "x"})
+    assert bad.status_code == 422
