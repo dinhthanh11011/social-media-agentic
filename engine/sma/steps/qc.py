@@ -14,7 +14,8 @@ from .writing import script_text
 @step_type("qc")
 async def qc(ctx: StepContext) -> dict:
     p, v = project(ctx), ctx.config.video
-    bad = [x for f in await asyncio.gather(*(check.technical(p.video(fmt), fmt, ctx.config) for fmt in v.formats)) for x in f]
+    shapes = list((ctx.inputs.get("render") or {}).get("videos") or v.formats)  # every file the render made
+    bad = [x for f in await asyncio.gather(*(check.technical(p.video(fmt), fmt, ctx.config) for fmt in shapes)) for x in f]
     if bad:  # a new script does not mend a broken file: this needs a person or a retry of the render
         raise StepFailed("; ".join(bad))
     await ctx.progress(30, "files are fine; watching the video")

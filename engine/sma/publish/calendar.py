@@ -65,6 +65,24 @@ def next_slot(cfg: Cadence, taken: list[datetime], now: datetime) -> datetime:
 CONNECTED = ("youtube", "tiktok")  # platforms with an adapter of their own
 
 
+def prefers(conn, account_id: int) -> list[str]:
+    """The frame shapes the account's platform takes, best first; an unknown platform takes any."""
+    from .tiktok import TikTokAdapter
+    from .youtube import YouTubeAdapter
+    r = conn.execute("select p.key from account a join platform p on p.id=a.platform_id where a.id=?", (account_id,)).fetchone()
+    return {"youtube": YouTubeAdapter.formats, "tiktok": TikTokAdapter.formats}.get(r["key"] if r else "", [])
+
+
+def channel_formats(conn, channel_id: int) -> list[str]:
+    """The best shape of every platform the channel posts to, in the order of its accounts."""
+    import json
+    ch = conn.execute("select account_id, also_post_to_json from channel where id=?", (channel_id,)).fetchone()
+    if ch is None:
+        return []
+    shapes = [prefers(conn, a)[:1] for a in [ch["account_id"], *json.loads(ch["also_post_to_json"] or "[]")] if a]
+    return list(dict.fromkeys(f for s in shapes for f in s))
+
+
 def adapter_for(conn, account_id: int) -> str:
     """The account's own platform once it is connected; until then, a folder to post from by hand."""
     from .. import secrets
@@ -101,7 +119,8 @@ def schedule_ready(conn, store, now: datetime) -> int:
                 "values (?,?,'scheduled',?,?,?,?,1) on conflict(content_id, account_id) do update set status='scheduled', "
                 "scheduled_at=excluded.scheduled_at, caption=excluded.caption, format=excluded.format, "
                 "adapter=excluded.adapter, error=null where post.status='cancelled'",
-                (c["id"], account, at.astimezone(timezone.utc).isoformat(), caption, next(iter(videos), "9x16"),
+                (c["id"], account, at.astimezone(timezone.utc).isoformat(), caption,
+                 next((f for f in prefers(conn, account) if f in videos), next(iter(videos), "9x16")),
                  adapter_for(conn, account)))
             made += cur.rowcount
         live = conn.execute("select count(*) n from post where content_id=? and status in "

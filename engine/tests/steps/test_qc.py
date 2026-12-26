@@ -120,3 +120,15 @@ async def test_the_searchable_youtube_title_is_kept(make_ctx, agent, conn):
                       "youtube_title": "Why is the sea salty?", "youtube_description": "D"}]
     await step.caption_post(make_ctx("caption_post", IN))
     assert conn.execute("select youtube_title from content").fetchone()["youtube_title"] == "Why is the sea salty?"
+
+
+async def test_every_rendered_shape_is_measured(ready, agent, monkeypatch):
+    ctx, seen = ready(), []
+
+    async def fine(path, fmt, cfg):
+        seen.append(fmt)
+        return []
+    monkeypatch.setattr(qc, "technical", fine)
+    agent.answers = [{"score": 8, "issues": [], "fix_from": None}]
+    await step.qc(ctx)
+    assert sorted(seen) == ["16x9", "9x16"]  # what the render made, not only video.formats

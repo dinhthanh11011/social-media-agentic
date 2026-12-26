@@ -162,3 +162,14 @@ def test_bespoke_binary_runs_after_its_build_folder_is_gone(tmp_path):
 def test_bespoke_step_is_registered_as_itself():
     from sma.workflow.steps import registry
     assert registry()["scenes_bespoke"] is bespoke.scenes_bespoke
+
+
+async def test_a_channel_that_posts_to_youtube_also_gets_a_wide_video(make_ctx, fake_kit, conn):
+    from sma import repo
+    ctx = make_ctx("render")  # the channel's own account is on TikTok: 9x16
+    yt = repo.create_account(conn, repo.ensure_platform(conn, "youtube", "YouTube").id, "UC1", "Why? (YouTube)")
+    conn.execute("update channel set also_post_to_json=? where id=?", (json.dumps([yt.id]), ctx.channel_id))
+    project(ctx).ensure()
+    out = await step.render(ctx)
+    assert [s[0] for s in fake_kit if s[0] != "slot"] == ["9x16", "16x9"]
+    assert out["mp4"].endswith("video.mp4") and set(out["videos"]) == {"9x16", "16x9"}
