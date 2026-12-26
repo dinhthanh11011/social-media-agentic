@@ -1,0 +1,12 @@
+create table service_state (name text primary key, value text not null, updated_at text default current_timestamp);
+alter table experiment add column dimension text;
+alter table experiment add column min_per_variant integer not null default 3;
+alter table experiment add column finished_at text;
+alter table proposal add column channel_id integer references channel(id);
+alter table proposal add column payload_json text not null default '{}';
+alter table proposal add column test_output text;
+alter table proposal add column error text;
+alter table proposal add column base_commit text;
+alter table proposal add column merged_commit text;
+alter table proposal add column applied_at text;
+alter table proposal add column updated_at text;
