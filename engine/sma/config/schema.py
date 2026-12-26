@@ -95,6 +95,8 @@ class Publishing(_G):
     attach_products: bool = False
     warmup_days: int = Field(3, ge=0)
     max_shoppable_per_day: int = Field(3, ge=0)
+    # The browser that sign-in pages open in: an app name such as "Brave Browser"; empty = the Mac's default browser.
+    sign_in_browser: str = Field("", max_length=60, pattern=r"^[\w .()-]*$")
 
 
 class Notifications(_G):

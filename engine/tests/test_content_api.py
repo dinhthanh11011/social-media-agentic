@@ -245,3 +245,14 @@ async def test_reject_during_a_run_stops_the_run(client, state):
     cid = content(state.conn, channel(state.conn), rid, status="draft")
     assert (await client.post(f"/content/{cid}/reject", json={"reason": "no"})).status_code == 200
     assert state.conn.execute("select status from run where id=?", (rid,)).fetchone()["status"] == "cancelled"
+
+
+def test_sign_in_opens_the_chosen_browser():
+    import pydantic
+    from sma.api.content import open_command
+    from sma.config.schema import Publishing
+    assert open_command("", "https://x.test/a?b=1") == ["/usr/bin/open", "https://x.test/a?b=1"]  # the Mac's default browser
+    assert open_command("Brave Browser", "https://x.test/") == ["/usr/bin/open", "-a", "Brave Browser", "https://x.test/"]
+    assert Publishing().sign_in_browser == ""
+    with pytest.raises(pydantic.ValidationError):
+        Publishing(sign_in_browser="Brave; rm -rf ~")

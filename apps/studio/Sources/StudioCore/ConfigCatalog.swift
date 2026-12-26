@@ -75,6 +75,7 @@ public enum ConfigCatalog {
         "publishing.ai_label": .init("Label as AI-generated", "Always on. Platforms require this label."),
         "publishing.tiktok_mode": .init("TikTok way", "Inbox: you finish each post in the TikTok app. Direct: posted with its caption and AI label; private until TikTok reviews the app."),
         "publishing.tiktok_privacy": .init("TikTok visibility", "For direct posts. TikTok keeps them private until it has reviewed the app."),
+        "publishing.sign_in_browser": .init("Browser for signing in", "The app name of the browser where you are signed in, such as Brave Browser. Empty: the Mac's default browser."),
         "publishing.youtube_privacy": .init("YouTube visibility", "Who can see a video right after the upload. Private until you trust the results."),
         "publishing.attach_products": .init("Attach products", "Add shop products to videos."),
         "publishing.warmup_days": .init("Warm-up", "Days a new account waits before its first post."),
