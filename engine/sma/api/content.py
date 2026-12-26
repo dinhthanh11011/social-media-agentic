@@ -299,6 +299,9 @@ def mount_connection_routes(app: FastAPI, state, A) -> None:
         except (RuntimeError, TimeoutError) as e:
             raise HTTPException(400, str(e) or "the sign-in took too long") from None
         conn.execute("update account set health='ok' where id=?", (aid,))
+        for k in ("metrics", "engage"):  # they may be waiting out a refused read: the new login is used at once
+            if svc := state.extra.get(k):
+                svc.skip_until.pop(aid, None)
         state.bus.publish("account.updated", {"id": aid})
         return {"ok": True}
 

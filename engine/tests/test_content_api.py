@@ -158,8 +158,12 @@ async def test_connect_an_account(client, state, monkeypatch):
 
     monkeypatch.setattr(youtube, "sign_in", fake_sign_in)
     assert (await client.get(f"/accounts/{a}/connection")).json()["connected"] is False
+    from datetime import datetime, timedelta, timezone
+    for k in ("metrics", "engage"):
+        state.extra[k].skip_until[a] = datetime.now(timezone.utc) + timedelta(hours=1)  # waiting after a refused read
     r = await client.post(f"/accounts/{a}/connection")
     assert r.status_code == 200 and calls == [a]
+    assert all(a not in state.extra[k].skip_until for k in ("metrics", "engage"))  # a fresh login is used at once
     d = (await client.get(f"/accounts/{a}/connection")).json()
     assert d["connected"] is True and d["platform"] == "youtube" and "refresh_token" not in str(d)
     assert (await client.delete(f"/accounts/{a}/connection")).status_code == 200
