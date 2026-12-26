@@ -123,3 +123,79 @@ def mount_content_routes(app: FastAPI, state, A) -> None:
         await state.runner.redo(r["run_id"], b.from_, b.note)
         conn.execute("update content set status='draft', review_note=? where id=?", (b.note, cid))
         return changed(cid)
+
+
+class PostPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    scheduled_at: datetime
+
+
+class ResolveIn(BaseModel):
+    published: bool  # true: a person posted it (or found it online); false: try again
+    url: str = ""
+
+
+def mount_post_routes(app: FastAPI, state, A) -> None:
+    conn = state.conn
+    POST_SELECT = ("select p.*, c.title, c.channel_id, c.videos_json from post p join content c on c.id=p.content_id")
+
+    def get(pid: int) -> dict:
+        r = conn.execute(POST_SELECT + " where p.id=?", (pid,)).fetchone()
+        if not r:
+            raise HTTPException(404, "no such post")
+        d = dict(r)
+        d["videos"] = json.loads(d.pop("videos_json") or "{}")
+        return d
+
+    def changed(pid: int) -> dict:
+        d = get(pid)
+        state.bus.publish("post.updated", {k: d[k] for k in ("id", "content_id", "status", "scheduled_at", "url", "error")})
+        return d
+
+    @app.get("/posts", dependencies=A)
+    async def posts(status: str | None = None, start: str | None = None, end: str | None = None):
+        q, args = POST_SELECT + " where 1=1", []
+        for cond, v in (("p.status=?", status), ("p.scheduled_at>=?", start), ("p.scheduled_at<?", end)):
+            if v:
+                q, args = f"{q} and {cond}", [*args, v]
+        out = []
+        for r in conn.execute(q + " order by p.scheduled_at", args):
+            d = dict(r)
+            d["videos"] = json.loads(d.pop("videos_json") or "{}")
+            out.append(d)
+        return out
+
+    @app.patch("/posts/{pid}", dependencies=A)
+    async def move(pid: int, b: PostPatch):
+        if get(pid)["status"] != "scheduled":
+            raise InvalidTransition("only a scheduled post can be moved")
+        at = b.scheduled_at if b.scheduled_at.tzinfo else b.scheduled_at.replace(tzinfo=timezone.utc)
+        conn.execute("update post set scheduled_at=? where id=? and status='scheduled'",
+                     (at.astimezone(timezone.utc).isoformat(), pid))
+        return changed(pid)
+
+    @app.post("/posts/{pid}/now", dependencies=A)
+    async def now(pid: int):
+        if get(pid)["status"] not in ("scheduled", "failed"):
+            raise InvalidTransition("this post is not waiting to go out")
+        conn.execute("update post set status='scheduled', error=null, scheduled_at=? where id=?",
+                     (datetime.now(timezone.utc).isoformat(), pid))
+        if svc := state.extra.get("publisher"):
+            await svc.tick(datetime.now(timezone.utc))
+        return changed(pid)
+
+    @app.post("/posts/{pid}/resolve", dependencies=A)
+    async def resolve(pid: int, b: ResolveIn):
+        p = get(pid)
+        if p["status"] not in ("needs_human", "failed"):
+            raise InvalidTransition("this post does not wait for a person")
+        if b.published:
+            conn.execute("update post set status='published', url=coalesce(nullif(?,''), url), error=null, posted_at=? "
+                         "where id=?", (b.url, datetime.now(timezone.utc).isoformat(), pid))
+            if not conn.execute("select count(*) n from post where content_id=? and status<>'published'",
+                                (p["content_id"],)).fetchone()["n"]:
+                conn.execute("update content set status='published' where id=?", (p["content_id"],))
+        else:
+            conn.execute("update post set status='scheduled', error=null, scheduled_at=? where id=?",
+                         (datetime.now(timezone.utc).isoformat(), pid))
+        return changed(pid)

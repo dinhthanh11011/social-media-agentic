@@ -120,3 +120,26 @@ async def test_redo_passes_the_note_to_the_step(client, state):
     assert (await client.get(f"/content/{cid}")).json()["status"] == "draft"
     bad = await client.post(f"/content/{cid}/redo", json={"from": "render", "note": "x"})
     assert bad.status_code == 422
+
+
+async def test_posts_move_post_now_and_resolve(client, state):
+    from datetime import datetime, timedelta, timezone
+    ch = channel(state.conn)
+    cid = content(state.conn, ch, status="ready")
+    acc = state.conn.execute("select account_id from channel where id=?", (ch,)).fetchone()["account_id"]
+    from sma.publish.calendar import schedule_ready
+    assert schedule_ready(state.conn, state.store, datetime.now(timezone.utc)) == 1
+    posts = (await client.get("/posts")).json()
+    assert len(posts) == 1 and posts[0]["title"] == "Why is ice slippery?" and posts[0]["account_id"] == acc
+    pid = posts[0]["id"]
+    later = (datetime.now(timezone.utc) + timedelta(days=3)).replace(microsecond=0)
+    r = await client.patch(f"/posts/{pid}", json={"scheduled_at": later.isoformat()})
+    assert datetime.fromisoformat(r.json()["scheduled_at"]) == later
+    assert (await client.patch(f"/posts/{pid}", json={"scheduled_at": "not a time"})).status_code == 422
+    r = await client.post(f"/posts/{pid}/now")
+    assert datetime.fromisoformat(r.json()["scheduled_at"]) <= datetime.now(timezone.utc)
+    state.conn.execute("update post set status='needs_human' where id=?", (pid,))
+    assert (await client.patch(f"/posts/{pid}", json={"scheduled_at": later.isoformat()})).status_code == 409
+    r = await client.post(f"/posts/{pid}/resolve", json={"published": True, "url": "https://tiktok.com/@why/1"})
+    assert r.json()["status"] == "published"
+    assert (await client.get(f"/content/{cid}")).json()["status"] == "published"

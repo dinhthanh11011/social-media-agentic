@@ -41,6 +41,9 @@ class EngineState:
         workflows.seed_from_dir(paths.workflows_dir(), set(registry()))
         runner = Runner(conn, bus, store, workflows)
         state = cls(conn, bus, store, workflows, runner)
+        from ..publish.folder import FolderAdapter
+        from ..publish.service import PublishService
+        state.extra["publisher"] = PublishService(conn, bus, store, {"folder": FolderAdapter()})
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)
@@ -356,8 +359,9 @@ def create_app(state: EngineState) -> FastAPI:
             sender.cancel()
             await asyncio.gather(sender, return_exceptions=True)
 
-    from .content import mount_content_routes
+    from .content import mount_content_routes, mount_post_routes
     mount_content_routes(app, state, A)
+    mount_post_routes(app, state, A)
 
     if state.terminals is not None:
         from ..agents.terminals import mount_terminal_routes
