@@ -22,7 +22,9 @@ from .base import AccountStatus, LoginExpired, MaybeOnline, NeedsHuman, Post, Pu
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"
-SCOPE = "https://www.googleapis.com/auth/youtube.upload"
+API = "https://www.googleapis.com/youtube/v3"
+# Post videos; edit the channel's description, keywords and banner, and (later) reply to comments.
+SCOPE = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl"
 RETRY = {500, 502, 503, 504}
 QUOTA = {"quotaExceeded", "uploadLimitExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}
 
@@ -52,6 +54,11 @@ async def exchange(http: httpx.AsyncClient, code: str, verifier: str, redirect_u
         raise RuntimeError(f"Google refused the sign-in: {r.text[:300]}")
     d = r.json()
     return {"refresh_token": d["refresh_token"], "access_token": d["access_token"], "expires_at": time.time() + d["expires_in"]}
+
+
+def keyword_text(words: list[str]) -> str:
+    """YouTube keeps channel keywords as one string: a phrase with a space goes in quotes."""
+    return " ".join(f'"{w}"' if " " in w else w for w in (w.strip().replace('"', "") for w in words) if w)
 
 
 def next_reset(now: datetime | None = None) -> datetime:
@@ -165,6 +172,37 @@ class YouTubeAdapter:
                     done = new
                     continue
                 self._raise(r)
+
+    async def set_branding(self, account_id: int, *, description: str, keywords: list[str] = (),
+                           language: str | None = None, banner: Path | None = None) -> str:
+        """Fill in the channel's About text, search keywords and banner, so people find it. Returns the channel id."""
+        async with self._http() as http:
+            auth = {"Authorization": f"Bearer {await self._access(http, account_id)}"}
+            url = None
+            if banner:
+                r = await http.post(f"{UPLOAD.rsplit('/', 1)[0]}/channelBanners/insert", params={"uploadType": "media"},
+                                    headers=auth | {"Content-Type": "image/png" if banner.suffix.lower() == ".png" else "image/jpeg"},
+                                    content=banner.read_bytes())
+                self._raise_channel(r)
+                url = r.json()["url"]
+            r = await http.get(f"{API}/channels", params={"part": "brandingSettings", "mine": "true"}, headers=auth)
+            self._raise_channel(r)
+            me = r.json()["items"][0]
+            b = me.get("brandingSettings", {})  # the update replaces the whole part: start from what is there
+            b["channel"] = b.get("channel", {}) | {"description": description[:1000]} \
+                | ({"keywords": keyword_text(list(keywords))[:500]} if keywords else {}) \
+                | ({"defaultLanguage": language} if language else {})
+            if url:
+                b["image"] = b.get("image", {}) | {"bannerExternalUrl": url}
+            r = await http.put(f"{API}/channels", params={"part": "brandingSettings"}, headers=auth,
+                               json={"id": me["id"], "brandingSettings": b})
+            self._raise_channel(r)
+            return me["id"]
+
+    def _raise_channel(self, r: httpx.Response) -> None:
+        if r.status_code == 403 and "insufficient" in r.text.lower():
+            raise NeedsHuman("this YouTube login may only post videos: sign in again from Settings to let the app edit the channel")
+        self._raise(r)
 
     @staticmethod
     def _raise(r: httpx.Response) -> None:
