@@ -1,7 +1,7 @@
 """Typed application config. Every field has a default (spec §7, §16)."""
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 
 class _G(BaseModel):
@@ -28,11 +28,20 @@ class SelfImprove(_G):
     rnd_schedule: Literal["daily", "weekly", "off"] = "weekly"
 
 
+def _zone(v: str) -> str:
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    try:
+        ZoneInfo(v)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError(f"unknown time zone {v!r}; use a name such as America/New_York") from None
+    return v
+
+
 class Cadence(_G):
     videos: int = Field(1, ge=0)
     days: int = Field(1, ge=1)
     posting_windows: list[str] = Field(default_factory=lambda: ["11:00-13:00", "19:00-22:00"])
-    timezone: str = "America/New_York"
+    timezone: Annotated[str, AfterValidator(_zone)] = "America/New_York"
     min_gap_minutes: int = Field(180, ge=0)
     max_per_day: int = Field(3, ge=0)
     auto_produce: bool = True  # start a new video whenever fewer than `lead_days` of videos are made or waiting

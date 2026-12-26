@@ -229,4 +229,4 @@ async def test_gemini_quota_stops_after_first_429(make_ctx, monkeypatch):
     await media._photos(ctx, "ai_image", {1: "ice", 2: "snow", 3: "rain"}, BOARD["scenes"], ["a", "b", "c", "d"], pics)
     assert len(asked) == 1 and pics == {}
     lines = [r["line"] for r in ctx.conn.execute("select line from step_log where step_run_id=?", (ctx.step_run_id,))]
-    assert lines == ["generated pictures are not available now (Gemini quota); using stock pictures"]
+    assert lines == ["generated pictures are not available now (Gemini quota)"]

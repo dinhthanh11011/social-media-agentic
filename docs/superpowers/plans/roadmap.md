@@ -17,6 +17,7 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 
 - [ ] `scripts/bootstrap.sh` trên máy sạch cài đủ toolchain (uv, Rust, ffmpeg); `make test` xanh (engine pytest + `swift test`)
   - Chưa tick: `make test` xanh (102 pytest, 26 swift test) và `scripts/bootstrap.sh` chạy sạch trên máy này, nhưng chưa thử trên máy chưa cài gì
+  - 2026-12-26: clone mới từ GitHub + thư mục dữ liệu trống: 441 pytest xanh, engine mới chạy migration 7 và mọi API trả 200, Studio build release được, scene-kit build lại từ đầu (~4 phút) và dựng được khung hình. Còn thiếu: máy chưa cài Homebrew/Rust. Hướng dẫn cài: [README.md](../../../README.md)
 - [x] Engine chạy như LaunchAgent, tự khởi động lại khi bị kill
   - Bằng chứng (2026-12-25): kill tiến trình, launchd tự chạy lại (ledger Task 10)
 - [x] Config 4 tầng: đặt khóa ở Global rồi ghi đè ở Channel; Studio hiện đúng giá trị hiệu lực và tầng nguồn; `publishing.ai_label=false` bị từ chối

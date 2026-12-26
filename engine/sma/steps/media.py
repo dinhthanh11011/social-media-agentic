@@ -144,7 +144,7 @@ async def _photos(ctx, source, wanted, scenes, said, pics) -> None:
                 except httpx.HTTPStatusError as e:
                     if e.response.status_code == 429 or "limit: 0" in e.response.text:
                         # The free tier gives no (or no more) pictures today: asking again for every scene only adds 429s.
-                        await ctx.log("generated pictures are not available now (Gemini quota); using stock pictures")
+                        await ctx.log("generated pictures are not available now (Gemini quota)")
                         break
                     await ctx.log(f"scene {i}: no generated picture: {type(e).__name__} {str(e)[:150]}")
                 except (httpx.HTTPError, OSError, ValueError) as e:
