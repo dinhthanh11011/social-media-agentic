@@ -141,3 +141,18 @@ async def test_bespoke_builds_the_scene_the_agent_wrote(make_ctx, conn, monkeypa
     out = await bespoke.scenes_bespoke(ctx)
     assert Path(out["kit_exe"]).exists() and json.loads(p.scenes.read_text())[0]["template"] == "custom"
     assert not (ctx.run_dir / "kit-target").exists()
+
+
+def test_bespoke_binary_runs_after_its_build_folder_is_gone(tmp_path):
+    import subprocess
+    build, home = tmp_path / "kit-target", tmp_path / "kit"
+    build.mkdir(), home.mkdir()
+    (build / "f.c").write_text("int answer(void) { return 42; }\n")
+    (home / "m.c").write_text('#include <stdio.h>\nint answer(void);\nint main(void) { printf("%d", answer()); return 0; }\n')
+    lib = build / "libfframes_dylib.dylib"
+    subprocess.run(["clang", "-dynamiclib", "-o", lib, build / "f.c", "-install_name", lib], check=True)
+    exe = home / "scene-kit"
+    subprocess.run(["clang", "-o", exe, home / "m.c", lib], check=True)
+    bespoke.keep_libraries(exe)
+    subprocess.run(["rm", "-rf", build], check=True)
+    assert subprocess.run([exe], capture_output=True, text=True, check=True).stdout == "42"

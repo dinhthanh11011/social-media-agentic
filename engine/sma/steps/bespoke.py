@@ -37,6 +37,20 @@ BOX = """(version 1)
 
 
 @step_type("scenes_bespoke")
+def keep_libraries(exe: Path) -> None:
+    """The kit links its frame library by an absolute path inside the build folder, which is deleted after this step.
+    Copy the library next to the program and point the program at it, so that the render step can still run it."""
+    import subprocess
+    linked = subprocess.run(["otool", "-L", exe], capture_output=True, text=True, check=True).stdout.splitlines()[1:]
+    for line in linked:
+        lib = Path(line.strip().split(" (")[0])
+        if lib.is_absolute() and "fframes" in lib.name and lib.exists():
+            shutil.copyfile(lib, exe.parent / lib.name)
+            subprocess.run(["install_name_tool", "-change", str(lib), f"@executable_path/{lib.name}", exe],
+                           check=True, capture_output=True)
+    subprocess.run(["codesign", "-f", "-s", "-", exe], check=True, capture_output=True)
+
+
 async def scenes_bespoke(ctx: StepContext) -> dict:
     mode, p = ctx.config.video.render_mode, project(ctx)
     if mode == "kit":
@@ -77,7 +91,7 @@ async def _draw(ctx: StepContext, home: Path, target: Path, ready: list[dict]) -
     check.chmod(0o755)
 
     def state() -> dict:
-        return {f: f.read_bytes() for f in home.rglob("*") if f.is_file() and f.name not in ("custom.rs", "scene-kit")
+        return {f: f.read_bytes() for f in home.rglob("*") if f.is_file() and f.name not in ("custom.rs", "scene-kit") and not f.name.endswith(".dylib")
                 and "look" not in f.relative_to(home).parts}
     before = state()
     prompt = json_agent.render("bespoke_hook", {
@@ -89,6 +103,7 @@ async def _draw(ctx: StepContext, home: Path, target: Path, ready: list[dict]) -
     if state() != before:
         raise StepFailed("the agent changed more than its own scene")
     out = await kit.run(check, cwd=home)
+    await asyncio.to_thread(keep_libraries, home / "scene-kit")
     exe = home / "scene-kit-boxed"  # the render runs it inside the box as well
     exe.write_text(f"#!/bin/bash\nexec {box} '{home}/scene-kit' \"$@\"\n")
     exe.chmod(0o755)
