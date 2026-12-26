@@ -112,3 +112,25 @@ async def test_storyboard_step(make_ctx, agent):
     agent.answers = [BOARD]
     assert await writing.storyboard(make_ctx("storyboard", INPUTS)) == BOARD
     assert "maxLength" in agent.calls[0]["prompt"] and agent.calls[0]["model"] == "opus"
+
+
+async def test_storyboard_prompt_carries_the_playbook(make_ctx, agent, conn):
+    ctx = make_ctx("storyboard", INPUTS)
+    conn.execute("update channel set playbook_md='Hooks with a question win' where id=?", (ctx.channel_id,))
+    agent.answers = [BOARD]
+    await writing.storyboard(ctx)
+    assert "Hooks with a question win" in agent.calls[0]["prompt"]
+
+
+async def test_the_experiment_hint_reaches_script_and_storyboard(make_ctx, agent, conn):
+    exp = {"experiment": {"id": 1, "variant": "B", "dimension": "hook", "hint": "open on a surprising number"}}
+    ctx = make_ctx("script", INPUTS, params=exp)
+    conn.execute("insert into content(channel_id, run_id, topic) values (?,?,'t')", (ctx.channel_id, ctx.run_id))
+    agent.answers = [SCRIPT, EDIT, BOARD]
+    await writing.script(ctx)
+    await writing.storyboard(make_ctx("storyboard", INPUTS, params=exp))
+    assert all("open on a surprising number" in c["prompt"] for c in agent.calls[:1] + agent.calls[2:])
+    agent.calls.clear()
+    agent.answers = [BOARD]
+    await writing.storyboard(make_ctx("storyboard", INPUTS))
+    assert "This video tests" not in agent.calls[0]["prompt"]

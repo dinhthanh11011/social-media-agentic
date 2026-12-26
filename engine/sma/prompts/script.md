@@ -4,6 +4,7 @@ Language: <<language>>
 Voice of the channel: <<persona>>
 Words the channel never uses: <<banned>>
 What has worked so far: <<playbook>>
+<<experiment>>
 
 Topic: <<topic>>
 Angle: <<angle>>
