@@ -110,5 +110,5 @@ Kế hoạch: [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-met
 | 2026-12-25 | Duyệt spec. Kênh đầu: "Why?" (en). Viết roadmap và kế hoạch GĐ 1–2 |
 | 2026-12-25 | Nghiệm thu GĐ 1; review tìm ra 12 lỗi, đã sửa hết kèm test. Còn 1 ô: thử bootstrap trên máy sạch. Bắt đầu GĐ 2 |
 | 2026-12-26 | Chạy nghiệm thu GĐ 2: 4 video en (QC 6,5 / 6 / 6,5 / 6,5) và 1 video vi (QC 7). Review độc lập tìm ra 12 điểm, đã sửa kèm test. Thêm tranh vẽ riêng cho từng cảnh |
-| 2026-12-26 | Đăng thật lên YouTube (private) và TikTok (inbox). Dựng GĐ 4: số liệu, Analytics, Inbox trả lời bình luận, thông báo. Review độc lập tìm ra 1 lỗi nghiêm trọng (đọc lại số liệu mỗi 15 s) và 5 lỗi quan trọng, đã sửa hết kèm test |
 | 2026-12-26 | Nghe duyệt: giọng vi đổi sang Minh Đức. Pexels ngừng cấp key, dùng nguồn ảnh không cần key. Sửa bespoke (thư viện dylib). Dựng GĐ 3: review, calendar, folder, YouTube, TikTok; nghiệm thu thư mục đạt |
+| 2026-12-26 | Đăng thật lên YouTube (private) và TikTok (inbox). Dựng GĐ 4: số liệu, Analytics, Inbox trả lời bình luận, thông báo. Review độc lập tìm ra 1 lỗi nghiêm trọng (đọc lại số liệu mỗi 15 s) và 5 lỗi quan trọng, đã sửa hết kèm test |
