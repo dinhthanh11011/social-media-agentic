@@ -1,6 +1,6 @@
 # Phase 1 handoff — resume here
 
-Last update: 2026-12-26 11:30 (Asia/Ho_Chi_Minh). main has PRs #1–#3 (phases 1–3, keys, channels/branding) and the
+Last update: 2026-12-26 11:30 (Asia/Ho_Chi_Minh). main has PRs #1–#3 (phases 1–3, keys, channels/branding) and, locally only, the
 deferred-minor fixes (a22a4ac). Phase 4 is on branch `phase4-engage-metrics` (NOT pushed; ask before push/PR/merge).
 
 ## How to resume ("làm tiếp")
