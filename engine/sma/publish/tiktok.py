@@ -39,6 +39,11 @@ def client() -> dict:
     return json.loads(raw)
 
 
+# TikTok checks the redirect address exactly: this one is registered in the app's Login Kit (Desktop).
+REDIRECT_PORT = 47651
+REDIRECT = f"http://127.0.0.1:{REDIRECT_PORT}/callback/"
+
+
 def authorize_url(client_key: str, redirect_uri: str, state: str) -> tuple[str, str]:
     verifier = _rand.token_urlsafe(64)[:96]
     challenge = hashlib.sha256(verifier.encode()).hexdigest()  # TikTok's desktop guide asks for hex, not base64url
@@ -59,7 +64,8 @@ async def sign_in(account_id: int, open_url, transport: httpx.AsyncBaseTransport
     from .oauth import receive_code
     c = client()
     code, verifier, redirect = await receive_code(lambda r, st: authorize_url(c["client_key"], r, st), open_url,
-                                                  path="/callback/", timeout=timeout)
+                                                  path="/callback/", timeout=timeout,
+                                                  port=REDIRECT_PORT)
     async with httpx.AsyncClient(transport=transport, timeout=30) as http:
         r = await http.post(f"{API}/v2/oauth/token/", data={
             "client_key": c["client_key"], "client_secret": c.get("client_secret", ""), "code": code,

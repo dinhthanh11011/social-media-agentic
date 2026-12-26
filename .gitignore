@@ -14,3 +14,5 @@ build/
 skills/scene-kit/target/
 skills/scene-kit/frames/
 skills/scene-kit/fixtures/**/strip.png
+keys/*
+!keys/README.md
