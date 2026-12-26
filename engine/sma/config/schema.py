@@ -10,7 +10,7 @@ class _G(BaseModel):
 
 class Content(_G):
     language: Literal["en", "vi"] = "en"
-    words_per_second: dict[str, float] = Field(default_factory=lambda: {"en": 3.0, "vi": 3.9})
+    words_per_second: dict[str, float] = Field(default_factory=lambda: {"en": 3.0, "vi": 3.3})
 
 
 class Autonomy(_G):
@@ -63,7 +63,7 @@ class Video(_G):
     tts_provider: Literal["auto", "edge", "local"] = "auto"
     voice: dict[str, str] = Field(
         default_factory=lambda: {"en": "en-US-AndrewNeural", "vi": "vi-VN-HoaiMyNeural"})
-    local_voice: dict[str, str] = Field(default_factory=lambda: {"en": "am_michael", "vi": "Mai Anh"})
+    local_voice: dict[str, str] = Field(default_factory=lambda: {"en": "am_michael", "vi": "Minh Đức"})
     tts_rate: str = Field("+8%", pattern=r"^[+-]\d{1,2}%$")
     music: bool = True
     visual_sources: Literal["ai_image", "stock", "both", "none"] = "both"

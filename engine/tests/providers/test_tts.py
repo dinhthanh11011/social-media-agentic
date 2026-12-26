@@ -130,7 +130,7 @@ for l in json.load(sys.stdin)["lines"]:
 """)
     monkeypatch.setattr(local, "WORKER", worker)
     monkeypatch.setattr(local, "python", lambda: sys.executable)
-    res = await local.LocalTTS("vi").synthesize([None, "Muối ở."], "Mai Anh", "+25%", tmp_path / "vo")
+    res = await local.LocalTTS("vi").synthesize([None, "Muối ở."], "Minh Đức", "+25%", tmp_path / "vo")
     assert res.vo[0]["dur"] == pytest.approx(base.LEAD + 1.6 + 0.08 + base.TAIL, abs=0.05)
     assert res.words[1][1].start == pytest.approx(base.LEAD + 0.8, abs=0.04)
     assert [p.name for p in (tmp_path / "vo").iterdir()] == ["vo-1.wav"]

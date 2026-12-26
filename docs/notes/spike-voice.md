@@ -42,4 +42,8 @@ The user listened to the sample videos: English is fine, the Vietnamese voice is
   Thái Sơn, Ngọc Huyền, Mỹ Duyên, Adam (TikTok-style). Quang Sơn, Ngọc Trân, Thùy Dung, Minh Triết were misheard most.
 - Web research (vendor-heavy, no independent listening test): ElevenLabs v3 (5 Vietnamese voices, emotion tags) and Vbee are
   most often named as the most natural paid options; FPT.AI "Ban Mai" is common for reviews; the "Adam" voice is a TikTok trend.
-- Waiting on the user's choice by ear (listening page with all 28 samples).
+- Decision (the user left the choice to Claude): `video.local_voice.vi` = **Minh Đức**. It is the clearest VieNeu voice (whisper
+  heard every sentence break and almost every word, where Mai Anh ran sentences together and was misheard twice), has the
+  second-widest pitch, reads at a calm 3.3 words/s, and is a male narrator like the English Andrew, so the "Why?" brand sounds
+  the same in both languages. `content.words_per_second.vi` 3.9 → 3.3 to match (measured 3.37 through LocalTTS at +8 %).
+  A channel can still pick another preset at its own layer.
