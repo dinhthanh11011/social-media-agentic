@@ -7,7 +7,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..publish.calendar import schedule_ready
+from ..publish import review
 from ..workflow.runner import InvalidTransition
 
 class ContentPatch(BaseModel):
@@ -55,13 +55,6 @@ def mount_content_routes(app: FastAPI, state, A) -> None:
         state.bus.publish("content.updated", {"id": cid, "status": d["status"], "channel_id": d["channel_id"]})
         return d
 
-    def gate_of(r) -> str | None:
-        """The run's step that waits for this review, if any."""
-        if not r["run_id"]:
-            return None
-        g = conn.execute("select step_id from step_run where run_id=? and status='waiting_approval' order by id desc",
-                         (r["run_id"],)).fetchone()
-        return g["step_id"] if g else None
 
     @app.get("/content", dependencies=A)
     async def list_content(status: str | None = None, channel_id: int | None = None, limit: int = 100):
@@ -96,33 +89,14 @@ def mount_content_routes(app: FastAPI, state, A) -> None:
 
     @app.post("/content/{cid}/approve", dependencies=A)
     async def approve(cid: int):
-        r = get(cid)
-        if r["status"] != "needs_review":
-            raise InvalidTransition(f"this video is {r['status']}, not waiting for review")
-        if step := gate_of(r):
-            await state.runner.approve(r["run_id"], step)
-        conn.execute("update content set status='ready' where id=? and status='needs_review'", (cid,))
-        schedule_ready(conn, state.store, datetime.now(timezone.utc))
+        get(cid)
+        await review.approve(conn, state.runner, state.store, cid, datetime.now(timezone.utc))
         return changed(cid)
 
     @app.post("/content/{cid}/reject", dependencies=A)
     async def reject(cid: int, b: ReasonIn | None = None):
-        r = get(cid)
-        if r["status"] not in ("needs_review", "ready", "draft", "scheduled"):
-            raise InvalidTransition(f"this video is {r['status']} and cannot be rejected")
-        reason = (b.reason if b else "") or "rejected in review"
-        if r["status"] == "scheduled":
-            # Its posts are stopped first; one already on its way cannot be called back.
-            if conn.execute("select count(*) n from post where content_id=? and status='publishing'", (cid,)).fetchone()["n"]:
-                raise InvalidTransition("this video is being posted right now")
-            conn.execute("update post set status='cancelled', error=? where content_id=? and status in "
-                         "('scheduled','failed','needs_human')", (reason, cid))
-        if step := gate_of(r):
-            await state.runner.reject(r["run_id"], step, reason)
-        elif r["run_id"] and conn.execute("select 1 from run where id=? and status in ('queued','running','waiting_limit','waiting_approval')",
-                                          (r["run_id"],)).fetchone():
-            await state.runner.cancel(r["run_id"], error=f"rejected in review: {reason}")  # or it would finish it as ready
-        conn.execute("update content set status='rejected', review_note=? where id=?", (reason, cid))
+        get(cid)
+        await review.reject(conn, state.runner, cid, b.reason if b else "")
         return changed(cid)
 
     @app.post("/content/{cid}/redo", dependencies=A)
