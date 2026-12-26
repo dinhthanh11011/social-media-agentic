@@ -35,6 +35,22 @@ class AccountStatus:
     private_only: bool = False  # e.g. an API project that the platform has not reviewed
 
 
+@dataclass
+class Metrics:
+    views: int
+    likes: int
+    comments: int
+    shares: int | None = None
+    watch_time_s: float | None = None
+    avg_view_s: float | None = None
+
+
+@dataclass
+class AccountMetrics:
+    followers: int
+    views: int | None = None
+
+
 class NeedsHuman(Exception):
     """The adapter cannot go on without a person (expired login, a check the platform wants)."""
 
@@ -57,6 +73,10 @@ class PlatformAdapter(Protocol):
     async def check(self, account_id: int) -> AccountStatus: ...
 
     async def publish(self, post: Post, files: dict[str, Path]) -> Published: ...
+
+    # Optional reads (an adapter without them, like the folder, is skipped):
+    # async def post_metrics(self, account_id: int, platform_post_ids: list[str]) -> dict[str, Metrics]
+    # async def account_metrics(self, account_id: int) -> AccountMetrics
 
 
 def tags(hashtags: list[str]) -> str:

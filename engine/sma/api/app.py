@@ -45,8 +45,10 @@ class EngineState:
         from ..publish.service import PublishService
         from ..publish.youtube import YouTubeAdapter
         from ..publish.tiktok import TikTokAdapter
-        state.extra["publisher"] = PublishService(conn, bus, store, {"folder": FolderAdapter(), "youtube": YouTubeAdapter(),
-                                                                     "tiktok": TikTokAdapter()})
+        from ..insights.metrics import MetricsService
+        adapters = {"folder": FolderAdapter(), "youtube": YouTubeAdapter(), "tiktok": TikTokAdapter()}
+        state.extra["publisher"] = PublishService(conn, bus, store, adapters)
+        state.extra["metrics"] = MetricsService(conn, bus, store, adapters)
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)
