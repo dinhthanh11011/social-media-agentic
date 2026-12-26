@@ -134,3 +134,10 @@ async def test_the_experiment_hint_reaches_script_and_storyboard(make_ctx, agent
     agent.answers = [BOARD]
     await writing.storyboard(make_ctx("storyboard", INPUTS))
     assert "This video tests" not in agent.calls[0]["prompt"]
+
+
+def test_script_prompt_has_loop_and_hook_rules():
+    from sma.agents import json_agent
+    text = (json_agent.HERE / "prompts" / "script.md").read_text()
+    assert "The first two seconds must make a viewer stay" in text
+    assert "The last sentence leads back into the first" in text

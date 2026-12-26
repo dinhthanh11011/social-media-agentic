@@ -212,3 +212,21 @@ async def test_commons_photo_comes_in_a_usable_size_and_waits_when_told(monkeypa
     answers = [httpx.Response(429, headers={"retry-after": "0"}), httpx.Response(200, headers={"content-type": "image/jpeg"}, content=b"x")]
     async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: answers.pop(0))) as http:
         assert await stock.download(http, i["url"]) == b"x"
+
+
+async def test_gemini_quota_stops_after_first_429(make_ctx, monkeypatch):
+    from sma.providers.visuals import gemini_image
+    asked = []
+
+    def handler(req):
+        asked.append(str(req.url))
+        return httpx.Response(429, json={"error": {"message": "Quota exceeded ... limit: 0"}})
+    monkeypatch.setattr(gemini_image, "available", lambda: True)
+    monkeypatch.setattr(stock, "client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    ctx = make_ctx("visuals", INPUTS)
+    project(ctx).ensure()
+    pics = {}
+    await media._photos(ctx, "ai_image", {1: "ice", 2: "snow", 3: "rain"}, BOARD["scenes"], ["a", "b", "c", "d"], pics)
+    assert len(asked) == 1 and pics == {}
+    lines = [r["line"] for r in ctx.conn.execute("select line from step_log where step_run_id=?", (ctx.step_run_id,))]
+    assert lines == ["generated pictures are not available now (Gemini quota); using stock pictures"]
