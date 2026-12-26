@@ -1,8 +1,7 @@
 # Phase 1 handoff — resume here
 
-Last update: 2026-12-26 10:00 (Asia/Ho_Chi_Minh). Branch: `main` (phases 1–3 in PR #1, keys + TikTok app in PR #2).
-Local commits on main NOT pushed yet (ask before pushing): search (12b1d6d), TikTok one-chunk fix, multi-account channels,
-sign-in browser, YouTube channel branding, channel assets.
+Last update: 2026-12-26 11:30 (Asia/Ho_Chi_Minh). main has PRs #1–#3 (phases 1–3, keys, channels/branding) and the
+deferred-minor fixes (a22a4ac). Phase 4 is on branch `phase4-engage-metrics` (NOT pushed; ask before push/PR/merge).
 
 ## How to resume ("làm tiếp")
 1. Read: spec `docs/superpowers/specs/2026-12-25-social-media-agentic-design.md`,
@@ -25,8 +24,15 @@ sign-in browser, YouTube channel branding, channel assets.
   (UCB94hLshLHlm9bCmUF9YOhg, scopes youtube.upload + youtube.force-ssl). Sign-in pages open in Brave
   (`publishing.sign_in_browser`). YouTube About/keywords/banner set with `sma youtube-channel`; the avatar can't be set
   by API: upload `assets/channel-why-avatar.png` in YouTube Studio by hand. After 2027-01-02 the TikTok nickname may change again.
-- Next: `docs/superpowers/plans/2026-12-26-phase4-engage-metrics.md` (TikTok scopes user.info.stats, video.list are in the
-  developer app but not yet in the engine's SCOPES).
+- Phase 4 (`docs/superpowers/plans/2026-12-26-phase4-engage-metrics.md`, ledger `.superpowers/sdd/2026-12-26-phase4-engage-metrics/`):
+  Tasks 1–5 complete, final review fixed. Live engine runs the branch (DB user_version 6, backups app.db.before-0005/0006).
+  `autonomy.engage_mode` was set to `review` globally on the live engine (no reply goes out without the user).
+  Waiting on the user: (1) reconnect TikTok in Settings (new scopes user.info.stats, video.list; account health needs_scope);
+  (2) a real comment to answer: test video is private (comments off) — needs an unlisted/public video and a comment;
+  (3) Telegram: bot via BotFather, token in Settings → API keys, chat id in Notifications, then Send test.
+  Optional: reconnect YouTube once more + enable "YouTube Analytics API" in Google Cloud for watch time.
+- Phase 5 plan is written only after Phase 4 is accepted (roadmap rule).
+- TikTok account region is Vietnam and cannot be changed (TikTok sets it at sign-up; settings page has no option).
 
 ## Not checked by hand
 Automatic clicking is blocked on this Mac (no Accessibility permission), so buttons were not clicked. The calls behind
