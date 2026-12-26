@@ -50,6 +50,9 @@ class EngineState:
         adapters = {"folder": FolderAdapter(), "youtube": YouTubeAdapter(quota=QuotaBook(conn, store)), "tiktok": TikTokAdapter()}
         state.extra["publisher"] = PublishService(conn, bus, store, adapters)
         state.extra["metrics"] = MetricsService(conn, bus, store, adapters)
+        from ..insights.drafter import ClaudeDrafter
+        from ..insights.engage import EngageService
+        state.extra["engage"] = EngageService(conn, bus, store, adapters, ClaudeDrafter(conn, store))
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)

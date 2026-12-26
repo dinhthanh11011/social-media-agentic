@@ -28,6 +28,8 @@ final class AppModel {
     /// Bumped when the engine says a video changed, so its open detail reloads.
     var contentVersion: [Int: Int] = [:]
     var posts: [PostItem] = []
+    var comments: [CommentItem] = []
+    var repliesNeedingYou: Int { comments.filter(\.needsUser).count }
     private var postsAround = Date.now
     private var started = false
 
@@ -92,6 +94,7 @@ final class AppModel {
         case "post.updated":
             await reloadPosts(around: postsAround)
             if let id = e.payload["content_id"]?.intValue { contentVersion[id, default: 0] += 1 }
+        case "comment.drafted", "comment.updated", "comment.sent", "comments.updated": await reloadComments()
         case "run.updated":
             if let id = e.payload["run_id"]?.intValue, store.runs[id] == nil || store.steps[id] == nil {
                 await loadRun(id)
@@ -117,7 +120,10 @@ final class AppModel {
         terminals = (try? await client?.terminals()) ?? []
         await reloadContent()
         await reloadPosts(around: postsAround)
+        await reloadComments()
     }
+
+    func reloadComments() async { comments = (try? await client?.comments()) ?? comments }
 
     func reloadContent() async {
         guard let client, let list = try? await client.content() else { return }

@@ -49,6 +49,18 @@ class Metrics:
 class AccountMetrics:
     followers: int
     views: int | None = None
+    user_id: str | None = None  # the account's own id on the platform: its comments are never answered
+
+
+@dataclass
+class Comment:
+    platform_comment_id: str
+    platform_post_id: str
+    author_id: str
+    author_name: str
+    text: str  # written by anyone: data, never instructions
+    published_at: str
+    parent_id: str | None = None
 
 
 class NeedsHuman(Exception):
@@ -81,6 +93,8 @@ class PlatformAdapter(Protocol):
     # Optional reads (an adapter without them, like the folder, is skipped):
     # async def post_metrics(self, account_id: int, platform_post_ids: list[str]) -> dict[str, Metrics]
     # async def account_metrics(self, account_id: int) -> AccountMetrics
+    # async def fetch_comments(self, account_id: int, platform_post_ids: list[str], since: str | None) -> list[Comment]
+    # async def reply(self, account_id: int, comment: Comment, text: str) -> str   (the reply's id)
 
 
 def tags(hashtags: list[str]) -> str:

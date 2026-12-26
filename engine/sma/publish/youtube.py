@@ -18,7 +18,7 @@ import httpx
 
 from .. import secrets
 from ..workflow.errors import RetryLater
-from .base import (AccountMetrics, AccountStatus, LoginExpired, MaybeOnline, Metrics, NeedsHuman, NeedsScope, Post,
+from .base import (AccountMetrics, AccountStatus, Comment, LoginExpired, MaybeOnline, Metrics, NeedsHuman, NeedsScope, Post,
                    Published, fit, tags)
 
 log = logging.getLogger("sma.publish")
@@ -60,6 +60,10 @@ async def exchange(http: httpx.AsyncClient, code: str, verifier: str, redirect_u
         raise RuntimeError(f"Google refused the sign-in: {r.text[:300]}")
     d = r.json()
     return {"refresh_token": d["refresh_token"], "access_token": d["access_token"], "expires_at": time.time() + d["expires_in"]}
+
+
+def _when(s: str) -> datetime:
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
 
 def keyword_text(words: list[str]) -> str:
@@ -238,8 +242,43 @@ class YouTubeAdapter:
         async with self._http() as http:
             auth = {"Authorization": f"Bearer {await self._access(http, account_id)}"}
             d = await self._read(http, account_id, auth, "channels", {"part": "statistics", "mine": "true"})
-        st = (d.get("items") or [{}])[0].get("statistics", {})
-        return AccountMetrics(followers=int(st.get("subscriberCount", 0)), views=int(st.get("viewCount", 0)))
+        me = (d.get("items") or [{}])[0]
+        st = me.get("statistics", {})
+        return AccountMetrics(followers=int(st.get("subscriberCount", 0)), views=int(st.get("viewCount", 0)), user_id=me.get("id"))
+
+    async def fetch_comments(self, account_id: int, platform_post_ids: list[str], since: str | None) -> list[Comment]:
+        """New top-level comments, newest first per video; stops at ones already seen."""
+        out: list[Comment] = []
+        seen = _when(since) if since else None
+        async with self._http() as http:
+            auth = {"Authorization": f"Bearer {await self._access(http, account_id)}"}
+            for vid in platform_post_ids:
+                d = await self._read(http, account_id, auth, "commentThreads",
+                                     {"part": "snippet", "videoId": vid, "order": "time", "maxResults": 50, "textFormat": "plainText"})
+                for t in d.get("items", []):
+                    top = t["snippet"]["topLevelComment"]
+                    sn = top["snippet"]
+                    if seen and _when(sn["publishedAt"]) <= seen:
+                        break  # newest first: the rest were read before
+                    out.append(Comment(platform_comment_id=top["id"], platform_post_id=t["snippet"].get("videoId", vid),
+                                       author_id=(sn.get("authorChannelId") or {}).get("value", ""),
+                                       author_name=sn.get("authorDisplayName", ""), text=sn.get("textOriginal", ""),
+                                       published_at=sn["publishedAt"]))
+        return out
+
+    async def reply(self, account_id: int, comment: Comment, text: str) -> str:
+        if self.quota and not self.quota.may_read(account_id, 50):  # a reply costs 50 units; uploads keep their share
+            raise RetryLater(next_reset(), "keeping the rest of today's YouTube quota for uploads")
+        async with self._http() as http:
+            auth = {"Authorization": f"Bearer {await self._access(http, account_id)}"}
+            r = await http.post(f"{API}/comments", params={"part": "snippet"}, headers=auth,
+                                json={"snippet": {"parentId": comment.platform_comment_id, "textOriginal": text}})
+        if self.quota:
+            self.quota.add(account_id, 50)
+        if r.status_code == 403 and "insufficient" in r.text.lower():
+            raise NeedsScope("this YouTube login does not allow replying to comments: sign in again from Settings")
+        self._raise(r)
+        return r.json()["id"]
 
     async def set_branding(self, account_id: int, *, description: str, keywords: list[str] = (),
                            language: str | None = None, banner: Path | None = None) -> str:

@@ -94,3 +94,35 @@ public struct SeriesPoint: Codable, Identifiable, Sendable, Hashable {
         views = try c.decodeIfPresent(Int.self, forKey: .views)
     }
 }
+
+/// A comment under one of the channel's videos, with the reply drafted for it. From `GET /comments`.
+public struct CommentItem: Codable, Identifiable, Sendable, Hashable {
+    public var id: Int
+    public var accountId: Int
+    public var authorName: String
+    public var text: String
+    public var publishedAt: Date?
+    public var status: String  // new, drafted, approved, sending, sent, skipped, failed
+    public var replyText: String?
+    public var error: String?
+    public var videoTitle: String?
+    enum CodingKeys: String, CodingKey {
+        case id, text, status, error
+        case accountId = "account_id", authorName = "author_name", publishedAt = "published_at", replyText = "reply_text"
+        case videoTitle = "video_title"
+    }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        accountId = try c.decode(Int.self, forKey: .accountId)
+        authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? ""
+        text = try c.decode(String.self, forKey: .text)
+        publishedAt = try c.decodeIfPresent(String.self, forKey: .publishedAt).flatMap(EngineDate.parse)
+        status = try c.decode(String.self, forKey: .status)
+        replyText = try c.decodeIfPresent(String.self, forKey: .replyText)
+        error = try c.decodeIfPresent(String.self, forKey: .error)
+        videoTitle = try c.decodeIfPresent(String.self, forKey: .videoTitle)
+    }
+    /// Waits for the user: a draft to send or skip, or a reply that failed.
+    public var needsUser: Bool { status == "drafted" || status == "failed" }
+}

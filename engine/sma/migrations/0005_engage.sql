@@ -16,3 +16,4 @@ create table notification (
   id integer primary key, kind text not null, text text not null, channels_json text not null default '[]',
   created_at text default current_timestamp);
 alter table account add column quota_json text not null default '{}';
+alter table account add column platform_user_id text;

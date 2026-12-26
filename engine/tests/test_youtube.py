@@ -367,3 +367,42 @@ async def test_metrics_leave_quota_for_uploads(connected, conn):
     assert s.video_calls == [1] and book.spent(7) == 80
     book2 = QuotaBook(conn, store)  # the count lives in the database, not in memory
     assert book2.spent(7) == 80
+
+
+def thread(cid, text, author, when, video="v1"):
+    return {"id": cid, "snippet": {"videoId": video, "topLevelComment": {"id": cid, "snippet": {
+        "textOriginal": text, "authorDisplayName": author, "authorChannelId": {"value": f"UC{author}"}, "publishedAt": when}}}}
+
+
+async def test_youtube_comment_threads_parsed(connected):
+    asked = []
+
+    def api(req: httpx.Request) -> httpx.Response:
+        assert req.url.path.endswith("/commentThreads") and req.url.params["part"] == "snippet"
+        asked.append(req.url.params["videoId"])
+        return httpx.Response(200, json={"items": [thread("c2", "Second", "Bo", "2027-03-01T10:00:00Z"),
+                                                   thread("c1", "Old one", "Al", "2027-02-01T10:00:00Z")]})
+
+    got = await youtube.YouTubeAdapter(transport=httpx.MockTransport(api)).fetch_comments(7, ["v1"], since="2027-02-15T00:00:00Z")
+    assert asked == ["v1"] and [c.platform_comment_id for c in got] == ["c2"]  # older than `since`: already seen
+    c = got[0]
+    assert (c.text, c.author_name, c.author_id, c.platform_post_id) == ("Second", "Bo", "UCBo", "v1")
+
+
+async def test_youtube_reply_sent(connected):
+    from sma.publish.base import Comment
+    sent = {}
+
+    def api(req: httpx.Request) -> httpx.Response:
+        assert req.method == "POST" and req.url.path.endswith("/comments") and req.url.params["part"] == "snippet"
+        sent.update(json.loads(req.content))
+        return httpx.Response(200, json={"id": "r1"})
+
+    c = Comment("c2", "v1", "UCBo", "Bo", "Why?", "2027-03-01T10:00:00Z")
+    rid = await youtube.YouTubeAdapter(transport=httpx.MockTransport(api)).reply(7, c, "Because ice melts.")
+    assert rid == "r1" and sent == {"snippet": {"parentId": "c2", "textOriginal": "Because ice melts."}}
+
+
+async def test_the_channel_id_comes_with_its_figures(connected):
+    a = await youtube.YouTubeAdapter(transport=httpx.MockTransport(Stats(analytics=False))).account_metrics(7)
+    assert a.user_id == "UC1"

@@ -71,3 +71,55 @@ async def test_account_series(client, state):
     got = (await client.get(f"/metrics/accounts/{a}/series", params={"days": 30})).json()
     assert [x["followers"] for x in got] == [10, 25] and all("ts" in x for x in got)
     assert (await client.get("/metrics/accounts/999/series")).status_code == 404
+
+
+def a_comment(conn, status="drafted", text="Thanks!"):
+    row = conn.execute("select id from platform where key='youtube'").fetchone()
+    y = row[0] if row else conn.execute("insert into platform(key, name) values ('youtube','YouTube')").lastrowid
+    a = conn.execute("insert into account(platform_id, handle) values (?, 'Why?')", (y,)).lastrowid
+    return conn.execute("insert into comment(account_id, platform_comment_id, platform_post_id, author_name, text, status, "
+                        "reply_text) values (?, ?, 'v1', 'Fan', 'Why is ice slippery?', ?, ?)", (a, f"c{a}", status, text)).lastrowid
+
+
+async def test_inbox_edit_send_and_skip(client, state):
+    cid = a_comment(state.conn)
+    [c] = (await client.get("/comments", params={"status": "drafted"})).json()
+    assert c["id"] == cid and c["text"] == "Why is ice slippery?" and c["reply_text"] == "Thanks!"
+    r = await client.patch(f"/comments/{cid}", json={"reply_text": "Because a thin layer of water forms."})
+    assert r.json()["reply_text"] == "Because a thin layer of water forms."
+    assert (await client.patch(f"/comments/{cid}", json={"reply_text": "see https://x.example"})).status_code == 422
+    r = await client.post(f"/comments/{cid}/send")
+    assert r.json()["status"] == "approved" and r.json()["send_after"]
+    assert (await client.post(f"/comments/{cid}/skip")).status_code == 409  # already on its way
+
+
+async def test_skip_a_draft(client, state):
+    cid = a_comment(state.conn)
+    assert (await client.post(f"/comments/{cid}/skip")).json()["status"] == "skipped"
+    assert (await client.post(f"/comments/{cid}/send")).json()["status"] == "approved"  # a person may change their mind
+    empty = a_comment(state.conn, status="skipped", text="")  # skipped by the agent, no draft
+    assert (await client.post(f"/comments/{empty}/send")).status_code == 422
+    assert (await client.get("/comments/999")).status_code == 404
+
+
+async def test_the_drafter_records_its_cost_and_skips_a_broken_answer(state, monkeypatch):
+    from sma.agents import claude_cli
+    from sma.insights.drafter import ClaudeDrafter
+    ch_acc = state.conn.execute("insert into platform(key, name) values ('youtube','YouTube')").lastrowid
+    acc = state.conn.execute("insert into account(platform_id, handle) values (?, 'x')", (ch_acc,)).lastrowid
+    ch = state.conn.execute("insert into channel(account_id, name) values (?, 'Why?')", (acc,)).lastrowid
+    answers = iter([{"action": "reply", "text": "Hi!"}, {"action": "dance"}])
+
+    class FakeSession:
+        def __init__(self, hub, prompt, cwd, model, tools, **k):
+            assert tools == [] and k["schema"]["required"] == ["action", "text"]
+
+        async def run(self, ctx=None):
+            return claude_cli.AgentResult("", False, 0.002, "s", "t1", next(answers))
+
+    monkeypatch.setattr("sma.insights.drafter.ClaudeSession", FakeSession)
+    monkeypatch.setattr("sma.insights.drafter.TerminalHub.instance", object())
+    d = ClaudeDrafter(state.conn, state.store)
+    assert await d.draft("prompt", ch) == {"action": "reply", "text": "Hi!"}
+    assert (await d.draft("prompt", ch))["action"] == "skip"
+    assert state.conn.execute("select round(sum(usd), 4) from cost_entry where channel_id=?", (ch,)).fetchone()[0] == 0.004

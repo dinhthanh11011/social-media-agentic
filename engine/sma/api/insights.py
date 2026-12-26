@@ -3,12 +3,82 @@ import json
 from datetime import datetime, timedelta, timezone
 
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..insights.engage import problems
+from ..workflow.runner import InvalidTransition
 
 SNAP_COLS = ("views", "likes", "comments", "shares", "watch_time_s", "avg_view_s", "age_hours", "ts")
 
 
+class ReplyPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reply_text: str = Field(max_length=300)
+
+
 def mount_insight_routes(app: FastAPI, state, A) -> None:
     conn = state.conn
+
+    def comment(cid: int) -> dict:
+        r = conn.execute("select c.*, ct.title video_title from comment c left join post p on p.id=c.post_id "
+                         "left join content ct on ct.id=p.content_id where c.id=?", (cid,)).fetchone()
+        if not r:
+            raise HTTPException(404, "no such comment")
+        return dict(r)
+
+    def banned_of(account_id: int) -> list[str]:
+        r = conn.execute("select persona_json from channel where account_id=? or exists (select 1 from json_each(also_post_to_json) "
+                         "where value=?) limit 1", (account_id, account_id)).fetchone()
+        p = json.loads(r["persona_json"] or "{}") if r else {}
+        b = p.get("banned_words") or p.get("banned") or []
+        return [w.strip() for w in (b.split(",") if isinstance(b, str) else b) if w.strip()]
+
+    def changed(cid: int) -> dict:
+        d = comment(cid)
+        state.bus.publish("comment.updated", {"id": cid, "status": d["status"]})
+        return d
+
+    @app.get("/comments", dependencies=A)
+    async def comments(status: str | None = None, account_id: int | None = None, limit: int = 200):
+        q, args = ("select c.*, ct.title video_title from comment c left join post p on p.id=c.post_id "
+                   "left join content ct on ct.id=p.content_id where 1=1"), []
+        for cond, v in (("c.status=?", status), ("c.account_id=?", account_id)):
+            if v is not None:
+                q, args = f"{q} and {cond}", [*args, v]
+        return [dict(r) for r in conn.execute(q + " order by c.published_at desc, c.id desc limit ?", (*args, limit))]
+
+    @app.get("/comments/{cid}", dependencies=A)
+    async def one_comment(cid: int):
+        return comment(cid)
+
+    @app.patch("/comments/{cid}", dependencies=A)
+    async def edit_reply(cid: int, b: ReplyPatch):
+        c = comment(cid)
+        if c["status"] not in ("new", "drafted", "failed", "skipped"):
+            raise InvalidTransition(f"this reply is {c['status']}")
+        if why := problems(b.reply_text, banned_of(c["account_id"])):
+            raise HTTPException(422, why)
+        conn.execute("update comment set reply_text=?, status=case when status='new' then 'drafted' else status end where id=?",
+                     (b.reply_text.strip(), cid))
+        return changed(cid)
+
+    @app.post("/comments/{cid}/send", dependencies=A)
+    async def send_reply(cid: int):
+        c = comment(cid)
+        if c["status"] not in ("drafted", "failed", "skipped"):
+            raise InvalidTransition(f"this reply is {c['status']} and cannot be sent")
+        if why := problems(c["reply_text"] or "", banned_of(c["account_id"])):
+            raise HTTPException(422, why)
+        conn.execute("update comment set status='approved', error=null, send_after=? where id=?",
+                     (datetime.now(timezone.utc).isoformat(), cid))
+        return changed(cid)
+
+    @app.post("/comments/{cid}/skip", dependencies=A)
+    async def skip_reply(cid: int):
+        if not conn.execute("update comment set status='skipped', error='skipped by a person' where id=? and status in "
+                            "('new','drafted','failed')", (cid,)).rowcount:
+            raise InvalidTransition(f"this reply is {comment(cid)['status']} and cannot be skipped")
+        return changed(cid)
 
     def accounts_of(ch) -> list[int]:
         return [ch["account_id"], *json.loads(ch["also_post_to_json"] or "[]")]

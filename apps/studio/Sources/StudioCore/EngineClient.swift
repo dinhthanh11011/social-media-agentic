@@ -184,6 +184,15 @@ public final class EngineClient: @unchecked Sendable {
     public func followerSeries(account: Int, days: Int = 30) async throws -> [SeriesPoint] {
         try await request("GET", "/metrics/accounts/\(account)/series", query: ["days": String(days)])
     }
+    public func comments(status: String? = nil) async throws -> [CommentItem] {
+        try await request("GET", "/comments", query: ["status": status])
+    }
+    struct ReplyEdit: Encodable { let reply_text: String }
+    public func editReply(_ id: Int, text: String) async throws {
+        let _: EmptyBody = try await request("PATCH", "/comments/\(id)", body: ReplyEdit(reply_text: text))
+    }
+    public func sendReply(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/comments/\(id)/send") }
+    public func skipReply(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/comments/\(id)/skip") }
     public func postNow(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/now") }
     /// Takes a post that has not gone out off the calendar.
     public func cancelPost(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/cancel") }

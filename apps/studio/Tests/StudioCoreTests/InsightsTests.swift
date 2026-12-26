@@ -33,3 +33,13 @@ final class InsightsTests: XCTestCase {
         XCTAssertEqual(s.map(\.followers), [10, 25])
     }
 }
+
+final class CommentDecodingTests: XCTestCase {
+    func testCommentDecodes() throws {
+        let json = #"[{"id":3,"account_id":2,"post_id":1,"platform_comment_id":"c1","platform_post_id":"v1","author_id":"UC","author_name":"Fan","text":"Why?","published_at":"2027-03-01T10:00:00Z","parent_id":null,"reply_text":"Because.","reply_id":null,"status":"drafted","error":null,"send_after":null,"created_at":"2027-03-01 10:01:00","sent_at":null,"video_title":"Why is ice slippery?"}]"#
+        let c = try JSONDecoder().decode([CommentItem].self, from: Data(json.utf8))[0]
+        XCTAssertEqual(c.replyText, "Because.")
+        XCTAssertTrue(c.needsUser)
+        XCTAssertNotNil(c.publishedAt)
+    }
+}

@@ -1,0 +1,9 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["action", "text"],
+ "properties": {
+  "action": {"type": "string", "enum": ["reply", "skip"]},
+  "text": {"type": "string", "maxLength": 300}
+ }
+}

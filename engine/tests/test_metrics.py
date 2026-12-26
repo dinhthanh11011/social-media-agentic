@@ -123,3 +123,14 @@ async def test_a_missing_permission_marks_the_account(world):
     conn, a, _ = world
     await service(conn, Reader(fail=NeedsScope("sign in again"))).tick(T0 + timedelta(hours=2))
     assert conn.execute("select health from account where id=?", (a,)).fetchone()[0] == "needs_scope"
+
+
+async def test_the_account_id_on_the_platform_is_kept(world):
+    conn, a, _ = world
+
+    class WithId(Reader):
+        async def account_metrics(self, account_id):
+            return AccountMetrics(followers=1, user_id="UCwhy")
+
+    await service(conn, WithId()).tick(T0 + timedelta(hours=2))
+    assert conn.execute("select platform_user_id from account where id=?", (a,)).fetchone()[0] == "UCwhy"

@@ -83,6 +83,8 @@ class MetricsService:
                                  (account_id, day)).fetchone():
                 continue
             if (x := await self._guard(account_id, now, a.account_metrics(account_id))) is not None:
+                if x.user_id:
+                    self.conn.execute("update account set platform_user_id=? where id=?", (x.user_id, account_id))
                 self.conn.execute("insert or ignore into metric_snapshot(account_id, milestone, ts, followers, views) "
                                   "values (?,?,?,?,?)", (account_id, day, now.isoformat(), x.followers, x.views))
                 changed.add(account_id)
