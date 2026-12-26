@@ -29,3 +29,17 @@ Decisions:
 - The defaults for words per second follow the real voices: 3.0 (en) and 3.9 (vi).
 - Gemini TTS was left out: it needs a key, costs money and reports no word times.
 - Qwen3-TTS (1.7 B) was not tested: its download did not finish on this network.
+
+## Vietnamese, second round (2026-12-26)
+
+The user listened to the sample videos: English is fine, the Vietnamese voice is not good enough.
+
+- The Vietnamese video used VieNeu "Mai Anh", a news-style voice that already reads at 3.8 words/s, and `video.tts_rate` = +8 %
+  speeds it up further with ffmpeg (about 4.1 words/s; edge reads at 2.8). Speed is likely part of the problem.
+- VieNeu v3 Turbo has 25 preset voices, not 3. All 25, plus edge HoaiMy and NamMinh, read the same opening of the "siêu trăng"
+  video; whisper-small word error rate and pitch spread were measured (whisper-small's Vietnamese baseline is noisy: edge scores
+  0.14). Shortlist: Thiền Tâm Đức (storytelling, pitch 4.1 st, 3.0 w/s), Minh Đức (lowest error among VieNeu), Thiện Minh,
+  Thái Sơn, Ngọc Huyền, Mỹ Duyên, Adam (TikTok-style). Quang Sơn, Ngọc Trân, Thùy Dung, Minh Triết were misheard most.
+- Web research (vendor-heavy, no independent listening test): ElevenLabs v3 (5 Vietnamese voices, emotion tags) and Vbee are
+  most often named as the most natural paid options; FPT.AI "Ban Mai" is common for reviews; the "Adam" voice is a TikTok trend.
+- Waiting on the user's choice by ear (listening page with all 28 samples).
