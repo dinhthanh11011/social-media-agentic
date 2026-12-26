@@ -71,3 +71,17 @@ async def test_approve_and_reject_refuse_wrong_status(state):
         await review.approve(state.conn, state.runner, state.store, cid, NOW)
     with pytest.raises(review.InvalidTransition):
         await review.reject(state.conn, state.runner, cid, "no")
+
+
+async def test_expire_survives_one_broken_video(state, monkeypatch):
+    a, _ = await waiting(state, 25)
+    b = content(state.conn, state.conn.execute("select channel_id from content where id=?", (a,)).fetchone()[0])
+    state.conn.execute("update content set created_at='2000-01-01 00:00:00' where id=?", (b,))
+    real = review.reject
+
+    async def flaky(conn, runner, cid, reason):
+        if cid == a:
+            raise RuntimeError("boom")
+        return await real(conn, runner, cid, reason)
+    monkeypatch.setattr(review, "reject", flaky)
+    assert await review.expire(state.conn, state.runner, state.store, NOW) == [b]

@@ -69,3 +69,10 @@ def test_workflow_yaml_has_character_before_visuals():
     wf = parse_yaml(path.read_text(), set(steps.registry()))
     by = {s.id: s for s in wf.steps}
     assert by["character"].needs == ["script", "storyboard"] and "character" in by["visuals"].needs
+
+
+async def test_failed_character_step_keeps_the_video(make_ctx, agent):
+    bad = {"moods": [{"scene": 3, "mood": "wow"}, {"scene": 4, "mood": "happy"}]}  # two in a row, too few
+    agent.answers = [bad] * 3
+    out = await ch.character(make_ctx("character", inputs={"script": SCRIPT, "storyboard": BOARD}, config=recurring()))
+    assert out == {"moods": {"0": "curious", "8": "wave"}}

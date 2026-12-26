@@ -155,3 +155,53 @@ async def test_tick_runs_review_expire(state, svc):
                        ((NOW - timedelta(hours=25)).strftime("%Y-%m-%d %H:%M:%S"), cid))
     await svc.tick(NOW)
     assert state.conn.execute("select status from content where id=?", (cid,)).fetchone()["status"] == "rejected"
+
+
+def _expired(state, ch):
+    cid = content(state.conn, ch, status="needs_review")
+    state.conn.execute("update content set created_at=? where id=?",
+                       ((NOW - timedelta(hours=25)).strftime("%Y-%m-%d %H:%M:%S"), cid))
+    return cid
+
+
+async def test_skip_by_timeout_holds_production_until_a_video_is_started_by_hand(state, svc):
+    ch = channel(state.conn)
+    seen = []
+    orig = state.bus.publish
+    state.bus.publish = lambda t, p: (seen.append((t, p)), orig(t, p))[1]
+    cid = _expired(state, ch)
+    await svc.tick(NOW)
+    await svc.tick(NOW + timedelta(hours=3))
+    assert svc.runner.starts == []  # nobody reviews: nothing more is made
+    told = [p for t, p in seen if t == "content.expired"]
+    assert told == [{"id": cid, "channel_id": ch, "action": "skip"}]
+    n = Notifier(state.conn, state.store, [])
+    assert "start one" in n._meaning("content.expired", told[0])[1]
+    run(state.conn, ch, "running", NOW + timedelta(hours=4))  # the owner starts one in the Studio
+    state.conn.execute("update run set status='succeeded'")
+    await svc.tick(NOW + timedelta(hours=5))
+    assert len(svc.runner.starts) == 1
+
+
+async def test_budget_blocked_published_once_per_month(state, svc):
+    ch = channel(state.conn)
+    state.store.set("global", None, "budget.monthly_cap_usd", 1.0)
+    state.conn.execute("insert into cost_entry(channel_id, provider, units, usd, ts) values (?, 'claude', 1, 5, ?)",
+                       (ch, datetime.now(timezone.utc).isoformat()))
+    seen = []
+    orig = state.bus.publish
+    state.bus.publish = lambda t, p: (seen.append(t), orig(t, p))[1]
+    for k in range(4):
+        await svc.tick(NOW + timedelta(minutes=k))
+    assert seen.count("budget.blocked") == 1
+
+
+async def test_one_bad_video_does_not_stop_the_tick(state, svc, monkeypatch):
+    from sma.publish import review
+    ch = channel(state.conn)
+
+    async def broken(*a, **k):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(review, "expire", broken)
+    await svc.tick(NOW)
+    assert svc.runner.starts == [("make_video", ch, {"auto": True})]

@@ -3,6 +3,7 @@ scene-kit draws the character itself, so it looks the same in every video; this 
 import json
 
 from ..agents.json_agent import run_json
+from ..workflow.errors import StepFailed
 from ..workflow.steps import StepContext, step_type
 from .common import channel_vars
 
@@ -48,8 +49,12 @@ async def character(ctx: StepContext) -> dict:
     scenes, script = ctx.inputs["storyboard"]["scenes"], ctx.inputs["script"]
     listing = "\n".join(f"{i}: {s['template']}: " + " ".join(x["say"] for x in script["scenes"][i]["lines"])
                         for i, s in enumerate(scenes) if i < len(script["scenes"]))
-    d = await run_json(ctx, "character", {**channel_vars(ctx), "scenes": listing},
-                       check=lambda d: character_problems(d, scenes))
+    try:
+        d = await run_json(ctx, "character", {**channel_vars(ctx), "scenes": listing},
+                           check=lambda d: character_problems(d, scenes))
+    except StepFailed as e:  # the character is a spice: the video goes on with it only on the hook and the end card
+        await ctx.log(f"character: keeping the hook and the end card only ({str(e)[:200]})")
+        d = {"moods": []}
     moods = normalize(d, scenes)
     await ctx.log("character: " + json.dumps(moods))
     return {"moods": moods}

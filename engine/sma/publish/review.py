@@ -88,5 +88,8 @@ async def expire(conn, runner, store, now: datetime) -> list[int]:
         except InvalidTransition as e:  # it changed meanwhile: the owner got there first
             log.info("content %s: %s", r["id"], e)
             continue
+        except Exception:  # noqa: BLE001 - one broken video must not keep the others waiting forever
+            log.exception("content %s: the review timeout failed", r["id"])
+            continue
         done.append(r["id"])
     return done
