@@ -17,7 +17,7 @@ import httpx
 
 from .. import secrets
 from ..workflow.errors import RetryLater
-from .base import AccountStatus, NeedsHuman, Post, Published, tags
+from .base import AccountStatus, LoginExpired, NeedsHuman, Post, Published, tags
 
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
@@ -83,7 +83,7 @@ class YouTubeAdapter:
         r = await http.post(TOKEN, data={"client_id": c["client_id"], "client_secret": c.get("client_secret", ""),
                                          "grant_type": "refresh_token", "refresh_token": tok["refresh_token"]})
         if r.status_code == 400 and "invalid_grant" in r.text:
-            raise NeedsHuman("the YouTube login expired or was revoked: sign in again from Settings")
+            raise LoginExpired("the YouTube login expired or was revoked: sign in again from Settings")
         r.raise_for_status()
         d = r.json()
         tok |= {"access_token": d["access_token"], "expires_at": time.time() + d["expires_in"]}
@@ -165,49 +165,15 @@ class YouTubeAdapter:
         if reasons & QUOTA:
             raise RetryLater(next_reset(), f"YouTube's daily upload limit is used up ({', '.join(reasons & QUOTA)})")
         if r.status_code == 401:
-            raise NeedsHuman("YouTube did not accept the login: sign in again from Settings")
+            raise LoginExpired("YouTube did not accept the login: sign in again from Settings")
         raise RuntimeError(f"YouTube answered {r.status_code}: {msg or ', '.join(filter(None, reasons))}")
-
-
-DONE_PAGE = (b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConnection: close\r\n\r\n"
-             b"<!doctype html><title>Social Agentic</title><body style='font:16px system-ui;padding:40px'>"
-             b"<h2>Signed in.</h2><p>You can close this tab and go back to Studio.</p></body>")
 
 
 async def sign_in(account_id: int, open_url, transport: httpx.AsyncBaseTransport | None = None,
                   timeout: float = 300) -> None:
-    """Sign one account in: a one-time server on 127.0.0.1 receives Google's redirect with the code (RFC 8252)."""
-    from urllib.parse import parse_qs, urlparse
+    from .oauth import receive_code
     c = client()
-    state = _rand.token_urlsafe(24)
-    got: asyncio.Future = asyncio.get_running_loop().create_future()
-
-    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        try:
-            line = (await reader.readline()).decode(errors="replace")
-            while (await reader.readline()) not in (b"\r\n", b"\n", b""):
-                pass
-            q = parse_qs(urlparse(line.split(" ")[1] if " " in line else "/").query)
-            writer.write(DONE_PAGE)
-            await writer.drain()
-            if not got.done() and ("code" in q or "error" in q):
-                got.set_result(q)
-        finally:
-            writer.close()
-
-    server = await asyncio.start_server(handle, "127.0.0.1", 0)
-    redirect = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
-    url, verifier = authorize_url(c["client_id"], redirect, state)
-    try:
-        opener = asyncio.ensure_future(open_url(url))
-        q = await asyncio.wait_for(got, timeout)
-        await opener
-    finally:
-        server.close()
-    if q.get("state", [""])[0] != state:
-        raise RuntimeError("the sign-in came back with a different state: it was not started here, so it was ignored")
-    if "error" in q:
-        raise RuntimeError(f"Google sign-in was cancelled: {q['error'][0]}")
+    code, verifier, redirect = await receive_code(lambda r, st: authorize_url(c["client_id"], r, st), open_url, timeout=timeout)
     async with httpx.AsyncClient(transport=transport, timeout=30) as http:
-        tok = await exchange(http, q["code"][0], verifier, redirect)
+        tok = await exchange(http, code, verifier, redirect)
     secrets.set_account_token(account_id, json.dumps(tok))

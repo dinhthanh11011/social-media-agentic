@@ -1,0 +1,168 @@
+import hashlib
+import json
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+
+from sma import secrets
+from sma.publish import tiktok
+from sma.publish.base import LoginExpired, Post
+from sma.workflow.errors import RetryLater
+
+API = "https://open.tiktokapis.com"
+UPLOAD = "https://open-upload.tiktokapis.com/video/?upload_id=1&upload_token=t"
+MB = 1024 * 1024
+
+
+@pytest.fixture
+def connected():
+    secrets.set_secret("tiktok_client", json.dumps({"client_key": "ck", "client_secret": "cs"}))
+    secrets.set_account_token(9, json.dumps({"refresh_token": "r1", "access_token": "a1", "expires_at": time.time() + 3600}))
+
+
+def clip(tmp_path, size) -> Path:
+    p = tmp_path / "v.mp4"
+    p.write_bytes(b"\0" * size)
+    return p
+
+
+def post(**k) -> Post:
+    return Post(**({"id": 4, "content_id": 2, "account_id": 9, "title": "Why is ice slippery?", "caption": "Ice melts.\nMusic: M",
+                    "hashtags": ["#ice"], "format": "9x16"} | k))
+
+
+class TikTok:
+    def __init__(self, init_error=None, refresh_error=False, privacy=("PUBLIC_TO_EVERYONE", "SELF_ONLY")):
+        self.calls, self.chunks, self.init = [], [], None
+        self.init_error, self.refresh_error, self.privacy = init_error, refresh_error, list(privacy)
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        self.calls.append(req)
+        path = req.url.path
+        if path == "/v2/oauth/token/":
+            if self.refresh_error:
+                return httpx.Response(400, json={"error": "invalid_grant", "error_description": "refresh token is expired"})
+            return httpx.Response(200, json={"access_token": "a2", "expires_in": 7200, "refresh_token": "r2",
+                                             "refresh_expires_in": 15552000, "open_id": "o"})
+        if path == "/v2/post/publish/creator_info/query/":
+            return httpx.Response(200, json={"data": {"privacy_level_options": self.privacy, "creator_username": "why",
+                                                      "max_video_post_duration_sec": 600}, "error": {"code": "ok"}})
+        if path in ("/v2/post/publish/inbox/video/init/", "/v2/post/publish/video/init/"):
+            if self.init_error:
+                code, err = self.init_error
+                return httpx.Response(code, json={"error": {"code": err, "message": err}})
+            self.init = (path, json.loads(req.content))
+            return httpx.Response(200, json={"data": {"publish_id": "v_inbox_file~v2.1", "upload_url": UPLOAD},
+                                             "error": {"code": "ok"}})
+        if str(req.url) == UPLOAD:
+            self.chunks.append((req.headers["Content-Range"], len(req.content), req.headers["Content-Type"]))
+            total = int(req.headers["Content-Range"].split("/")[1])
+            end = int(req.headers["Content-Range"].split(" ")[1].split("/")[0].split("-")[1])
+            return httpx.Response(201 if end + 1 == total else 206)
+        return httpx.Response(404)
+
+
+def adapter(t: TikTok, tmp_path, mode="inbox") -> tiktok.TikTokAdapter:
+    return tiktok.TikTokAdapter(transport=httpx.MockTransport(t), folder_root=tmp_path / "folders", mode=mode)
+
+
+async def test_inbox_upload(connected, tmp_path):
+    t = TikTok()
+    v = clip(tmp_path, 23 * MB + 123)
+    res = await adapter(t, tmp_path).publish(post(), {"9x16": v})
+    path, body = t.init
+    assert path == "/v2/post/publish/inbox/video/init/" and "post_info" not in body
+    src = body["source_info"]
+    assert src == {"source": "FILE_UPLOAD", "video_size": 23 * MB + 123, "chunk_size": 10 * MB, "total_chunk_count": 2}
+    assert [c[0] for c in t.chunks] == [f"bytes 0-{10 * MB - 1}/{23 * MB + 123}", f"bytes {10 * MB}-{23 * MB + 122}/{23 * MB + 123}"]
+    assert all(c[2] == "video/mp4" for c in t.chunks)
+    assert res.id == "v_inbox_file~v2.1"
+    # The inbox takes no caption, so the text waits in a folder for the person who finishes the post.
+    d = Path(res.url.removeprefix("file://"))
+    assert "Ice melts." in (d / "post.txt").read_text() and "TikTok inbox" in (d / "post.txt").read_text()
+
+
+async def test_small_video_goes_in_one_piece(connected, tmp_path):
+    t = TikTok()
+    await adapter(t, tmp_path).publish(post(), {"9x16": clip(tmp_path, 3 * MB)})
+    assert t.init[1]["source_info"]["total_chunk_count"] == 1 and t.init[1]["source_info"]["chunk_size"] == 3 * MB
+    assert len(t.chunks) == 1
+
+
+async def test_ai_flag_is_sent(connected, tmp_path):
+    t = TikTok(privacy=("SELF_ONLY",))  # what an app that TikTok has not audited may use
+    await adapter(t, tmp_path, mode="direct").publish(post(), {"9x16": clip(tmp_path, 3 * MB)})
+    path, body = t.init
+    info = body["post_info"]
+    assert path == "/v2/post/publish/video/init/"
+    assert info["is_aigc"] is True and info["privacy_level"] == "SELF_ONLY"
+    assert info["title"].startswith("Ice melts.") and "#ice" in info["title"] and "Music: M" in info["title"]
+    assert info["brand_content_toggle"] is False and info["brand_organic_toggle"] is False
+
+
+async def test_direct_post_uses_the_chosen_privacy_when_allowed(connected, tmp_path):
+    t = TikTok()
+    await adapter(t, tmp_path, mode="direct").publish(post(options={"tiktok_privacy": "PUBLIC_TO_EVERYONE"}),
+                                                      {"9x16": clip(tmp_path, 3 * MB)})
+    assert t.init[1]["post_info"]["privacy_level"] == "PUBLIC_TO_EVERYONE"
+
+
+async def test_token_refresh_rotates_the_refresh_token(connected, tmp_path):
+    secrets.set_account_token(9, json.dumps({"refresh_token": "r1", "access_token": "old", "expires_at": 0}))
+    t = TikTok()
+    await adapter(t, tmp_path).publish(post(), {"9x16": clip(tmp_path, 3 * MB)})
+    saved = json.loads(secrets.get_account_token(9))
+    assert saved["access_token"] == "a2" and saved["refresh_token"] == "r2"
+    form = t.calls[0].content.decode()
+    assert "client_key=ck" in form and "grant_type=refresh_token" in form
+
+
+async def test_expired_login_marks_the_account(connected, tmp_path, conn):
+    from sma.config.store import ConfigStore
+    from sma.events import EventBus
+    from sma.publish.service import PublishService
+    secrets.set_account_token(9, json.dumps({"refresh_token": "dead", "access_token": "old", "expires_at": 0}))
+    with pytest.raises(LoginExpired):
+        await adapter(TikTok(refresh_error=True), tmp_path).publish(post(), {"9x16": clip(tmp_path, 3 * MB)})
+    # Through the service: the post waits for a person and the account says it needs a new login.
+    p = conn.execute("insert into platform(key, name) values ('tiktok','TikTok')").lastrowid
+    a = conn.execute("insert into account(id, platform_id, handle) values (9, ?, 'why')", (p,)).lastrowid
+    ch = conn.execute("insert into channel(account_id, name) values (?, 'Why?')", (a,)).lastrowid
+    v = clip(tmp_path, 3 * MB)
+    cid = conn.execute("insert into content(channel_id, title, videos_json, status) values (?, 't', ?, 'scheduled')",
+                       (ch, json.dumps({"9x16": str(v)}))).lastrowid
+    pid = conn.execute("insert into post(content_id, account_id, status, scheduled_at, adapter) values (?, ?, 'scheduled', "
+                       "'2020-01-01T00:00:00+00:00', 'tiktok')", (cid, a)).lastrowid
+    svc = PublishService(conn, EventBus(conn), ConfigStore(conn), {"tiktok": adapter(TikTok(refresh_error=True), tmp_path)})
+    from datetime import datetime, timezone
+    await svc.tick(datetime.now(timezone.utc))
+    assert conn.execute("select status from post where id=?", (pid,)).fetchone()["status"] == "needs_human"
+    assert conn.execute("select health from account where id=?", (a,)).fetchone()["health"] == "login_expired"
+
+
+async def test_access_token_invalid_is_a_login_problem(connected, tmp_path):
+    with pytest.raises(LoginExpired):
+        await adapter(TikTok(init_error=(401, "access_token_invalid")), tmp_path).publish(post(), {"9x16": clip(tmp_path, 3 * MB)})
+
+
+async def test_limits_retry_later(connected, tmp_path):
+    for code, err in ((403, "spam_risk_too_many_posts"), (429, "rate_limit_exceeded"), (403, "spam_risk_too_many_pending_share")):
+        with pytest.raises(RetryLater):
+            await adapter(TikTok(init_error=(code, err)), tmp_path).publish(post(), {"9x16": clip(tmp_path, 3 * MB)})
+
+
+def test_authorize_url_for_desktop():
+    url, verifier = tiktok.authorize_url("ck", "http://127.0.0.1:5000/callback/", state="s")
+    q = httpx.URL(url).params
+    assert url.startswith("https://www.tiktok.com/v2/auth/authorize/")
+    assert q["client_key"] == "ck" and q["scope"] == "user.info.basic,video.upload,video.publish"
+    assert q["code_challenge"] == hashlib.sha256(verifier.encode()).hexdigest()  # TikTok's desktop flow uses hex
+    assert q["code_challenge_method"] == "S256" and q["redirect_uri"] == "http://127.0.0.1:5000/callback/"
+
+
+async def test_the_channel_setting_picks_the_way(connected, tmp_path):
+    t = TikTok()
+    await adapter(t, tmp_path).publish(post(options={"tiktok_mode": "direct"}), {"9x16": clip(tmp_path, 3 * MB)})
+    assert t.init[0] == "/v2/post/publish/video/init/"

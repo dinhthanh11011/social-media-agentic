@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from ..workflow.errors import RetryLater
-from .base import NeedsHuman, Post
+from .base import LoginExpired, NeedsHuman, Post
 from .calendar import next_slot, schedule_ready
 
 log = logging.getLogger("sma.publish")
@@ -30,7 +30,8 @@ class PublishService:
 
     def _options(self, channel_id: int) -> dict:
         pub = self.store.resolve(channel_id=channel_id).values.publishing
-        return {"youtube_privacy": pub.youtube_privacy}
+        return {"youtube_privacy": pub.youtube_privacy, "tiktok_privacy": pub.tiktok_privacy,
+                "tiktok_mode": pub.tiktok_mode}
 
     def _set(self, pid: int, **cols) -> None:
         self.conn.execute(f"update post set {', '.join(f'{k}=?' for k in cols)} where id=?", (*cols.values(), pid))
@@ -71,6 +72,9 @@ class PublishService:
             self._set(pid, status="scheduled", scheduled_at=at.astimezone(timezone.utc).isoformat(), error=e.reason)
             return
         except NeedsHuman as e:
+            if isinstance(e, LoginExpired):
+                self.conn.execute("update account set health='login_expired' where id=?", (p["account_id"],))
+                self.bus.publish("account.updated", {"id": p["account_id"]})
             self._set(pid, status="needs_human", error=str(e))
             return
         except Exception as e:  # noqa: BLE001 - the upload failed before it was accepted

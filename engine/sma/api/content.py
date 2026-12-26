@@ -206,10 +206,10 @@ def mount_connection_routes(app: FastAPI, state, A) -> None:
     import asyncio as _asyncio
 
     from .. import secrets
-    from ..publish import youtube
+    from ..publish import tiktok, youtube
 
     conn = state.conn
-    SIGN_IN = {"youtube": lambda: youtube.sign_in}
+    SIGN_IN = {"youtube": lambda: youtube.sign_in, "tiktok": lambda: tiktok.sign_in}
 
     def account(aid: int):
         r = conn.execute("select a.id, p.key from account a join platform p on p.id=a.platform_id where a.id=?",
@@ -242,6 +242,7 @@ def mount_connection_routes(app: FastAPI, state, A) -> None:
             raise HTTPException(422, str(e)) from None
         except (RuntimeError, TimeoutError) as e:
             raise HTTPException(400, str(e) or "the sign-in took too long") from None
+        conn.execute("update account set health='ok' where id=?", (aid,))
         state.bus.publish("account.updated", {"id": aid})
         return {"ok": True}
 

@@ -37,6 +37,10 @@ class NeedsHuman(Exception):
     """The adapter cannot go on without a person (expired login, a check the platform wants)."""
 
 
+class LoginExpired(NeedsHuman):
+    """The account's login no longer works; a person signs in again. The service marks the account."""
+
+
 class PlatformAdapter(Protocol):
     key: str
     formats: list[str]  # in order of preference

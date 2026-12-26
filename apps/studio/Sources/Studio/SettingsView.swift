@@ -284,6 +284,9 @@ private struct KeysPane: View {
         Info(id: "youtube_client", title: "YouTube OAuth client",
              help: "Paste the JSON of a \"Desktop app\" OAuth client from your own Google Cloud project (free).",
              link: "https://console.cloud.google.com/apis/credentials"),
+        Info(id: "tiktok_client", title: "TikTok app",
+             help: "Paste {\"client_key\": \"…\", \"client_secret\": \"…\"} of your TikTok developer app (free).",
+             link: "https://developers.tiktok.com/apps"),
     ]
 
     var body: some View {

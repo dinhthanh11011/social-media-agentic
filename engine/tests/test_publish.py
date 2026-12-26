@@ -166,4 +166,4 @@ async def test_service_passes_the_channel_settings_to_the_adapter(world):
             return await super().publish(post, files)
 
     await PublishService(conn, EventBus(conn), store, {"fake": Spy()}).tick(NOW)
-    assert seen == [{"youtube_privacy": "unlisted"}]
+    assert seen == [{"youtube_privacy": "unlisted", "tiktok_privacy": "SELF_ONLY", "tiktok_mode": "inbox"}]

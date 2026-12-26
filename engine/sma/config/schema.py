@@ -90,6 +90,8 @@ class Publishing(_G):
     adapter: Literal["browser", "api", "android"] = "browser"
     ai_label: Literal[True] = True
     youtube_privacy: Literal["private", "unlisted", "public"] = "private"
+    tiktok_mode: Literal["inbox", "direct"] = "inbox"
+    tiktok_privacy: Literal["SELF_ONLY", "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR", "PUBLIC_TO_EVERYONE"] = "SELF_ONLY"
     attach_products: bool = False
     warmup_days: int = Field(3, ge=0)
     max_shoppable_per_day: int = Field(3, ge=0)

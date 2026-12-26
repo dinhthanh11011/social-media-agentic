@@ -73,6 +73,8 @@ public enum ConfigCatalog {
         "engagement.human_delay_range": .init("Pause between actions", "Shortest and longest pause in seconds, such as 4, 25."),
         "publishing.adapter": .init("Post through", "How videos reach the platform."),
         "publishing.ai_label": .init("Label as AI-generated", "Always on. Platforms require this label."),
+        "publishing.tiktok_mode": .init("TikTok way", "Inbox: you finish each post in the TikTok app. Direct: posted with its caption and AI label; private until TikTok reviews the app."),
+        "publishing.tiktok_privacy": .init("TikTok visibility", "For direct posts. TikTok keeps them private until it has reviewed the app."),
         "publishing.youtube_privacy": .init("YouTube visibility", "Who can see a video right after the upload. Private until you trust the results."),
         "publishing.attach_products": .init("Attach products", "Add shop products to videos."),
         "publishing.warmup_days": .init("Warm-up", "Days a new account waits before its first post."),
@@ -89,6 +91,8 @@ public enum ConfigCatalog {
         "en": "English", "vi": "Tiếng Việt", "9x16": "9:16 TikTok, Shorts, Reels", "16x9": "16:9 YouTube", "1x1": "1:1 square", "4x5": "4:5 Instagram feed",
         "auto": "Automatic", "local": "This Mac", "edge": "Edge (online)", "claude_cli": "Claude CLI login", "api_key": "API key",
         "downgrade_models": "Use cheaper models", "propose": "Ask me first", "api": "Official API",
+        "inbox": "Inbox, finish in the app", "direct": "Direct post", "SELF_ONLY": "Only me", "MUTUAL_FOLLOW_FRIENDS": "Friends",
+        "FOLLOWER_OF_CREATOR": "Followers", "PUBLIC_TO_EVERYONE": "Everyone",
     ]
     public static func choice(_ raw: String) -> String { choices[raw] ?? Naming.humanize(raw) }
 }
