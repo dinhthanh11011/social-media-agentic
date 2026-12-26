@@ -36,6 +36,8 @@ def _serve(port: int) -> None:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)  # held until this process ends
     except BlockingIOError:
         sys.exit(f"sma: another engine already works in {paths.home()}")
+    from .keys import import_keys
+    import_keys()  # a new Mac: keys carried in the repo's keys/ folder fill the empty Keychain
     state = EngineState.open(paths.home())
     app = create_app(state)
 
@@ -87,7 +89,14 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run")
     r.add_argument("workflow")
     r.add_argument("--channel", type=int)
+    k = sub.add_parser("keys", help="carry keys to another Mac through the repo's keys/ folder (ignored by git)")
+    k.add_argument("action", choices=["export", "import"])
     a = p.parse_args(argv)
+    if a.cmd == "keys":
+        from . import keys
+        names = keys.export_keys() if a.action == "export" else keys.import_keys()
+        print(f"{a.action}: {', '.join(names) or 'nothing'} ({keys.folder()})")
+        return 0
     if a.cmd == "serve":
         _serve(a.port)
         return 0

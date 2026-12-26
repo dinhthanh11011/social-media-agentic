@@ -8,8 +8,9 @@ DONE_PAGE = (b"HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nConn
              b"<h2>Signed in.</h2><p>You can close this tab and go back to Studio.</p></body>")
 
 
-async def receive_code(build, open_url, path: str = "", timeout: float = 300) -> tuple[str, str, str]:
+async def receive_code(build, open_url, path: str = "", timeout: float = 300, port: int = 0) -> tuple[str, str, str]:
     """`build(redirect_uri, state)` returns (url, verifier). Opens the url and waits for the redirect.
+    `port` 0 takes any free port (Google allows that); a platform that checks the exact address gets a fixed one.
     Returns (code, verifier, redirect_uri)."""
     state = _rand.token_urlsafe(24)
     got: asyncio.Future = asyncio.get_running_loop().create_future()
@@ -27,7 +28,7 @@ async def receive_code(build, open_url, path: str = "", timeout: float = 300) ->
         finally:
             writer.close()
 
-    server = await asyncio.start_server(handle, "127.0.0.1", 0)
+    server = await asyncio.start_server(handle, "127.0.0.1", port)
     redirect = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}{path}"
     url, verifier = build(redirect, state)
     try:
