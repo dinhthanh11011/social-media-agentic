@@ -1,6 +1,8 @@
 # Phase 1 handoff — resume here
 
-Last update: 2026-12-26 08:30 (Asia/Ho_Chi_Minh). Branch: `main` (phases 1–3 merged in PR #1, 2026-12-26; old branch deleted).
+Last update: 2026-12-26 10:00 (Asia/Ho_Chi_Minh). Branch: `main` (phases 1–3 in PR #1, keys + TikTok app in PR #2).
+Local commits on main NOT pushed yet (ask before pushing): search (12b1d6d), TikTok one-chunk fix, multi-account channels,
+sign-in browser, YouTube channel branding, channel assets.
 
 ## How to resume ("làm tiếp")
 1. Read: spec `docs/superpowers/specs/2026-12-25-social-media-agentic-design.md`,
@@ -18,7 +20,13 @@ Last update: 2026-12-26 08:30 (Asia/Ho_Chi_Minh). Branch: `main` (phases 1–3 m
 - Phase 3 (`docs/superpowers/plans/2026-12-26-phase3-review-publish.md`, ledger `.superpowers/sdd/2026-12-26-phase3-review-publish/`):
   Tasks 1-6 complete, Task 7 folder acceptance passed. Open: whole-branch review fixes, then real YouTube/TikTok uploads, which need the user to
   create a free Google Cloud OAuth client and a TikTok developer app and say go.
-- Next: `docs/superpowers/plans/2026-12-26-phase4-engage-metrics.md`.
+- Phase 3 done: review fixes in, real private uploads worked (YouTube post 1, TikTok inbox post 2).
+- Live setup: channel 1 "Why?" (en) posts to account 1 TikTok @why.daily.science and account 2 YouTube "Why?"
+  (UCB94hLshLHlm9bCmUF9YOhg, scopes youtube.upload + youtube.force-ssl). Sign-in pages open in Brave
+  (`publishing.sign_in_browser`). YouTube About/keywords/banner set with `sma youtube-channel`; the avatar can't be set
+  by API: upload `assets/channel-why-avatar.png` in YouTube Studio by hand. After 2027-01-02 the TikTok nickname may change again.
+- Next: `docs/superpowers/plans/2026-12-26-phase4-engage-metrics.md` (TikTok scopes user.info.stats, video.list are in the
+  developer app but not yet in the engine's SCOPES).
 
 ## Not checked by hand
 Automatic clicking is blocked on this Mac (no Accessibility permission), so buttons were not clicked. The calls behind
