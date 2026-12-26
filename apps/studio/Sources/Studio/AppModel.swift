@@ -23,9 +23,17 @@ final class AppModel {
     /// Unsaved workflow edits, kept while the user looks at other pages.
     var workflowDrafts: [String: WorkflowDraft] = [:]
     var selectedTerminal: String?
+    var contents: [ContentItem] = []
+    var selectedContent: Int?
+    /// Bumped when the engine says a video changed, so its open detail reloads.
+    var contentVersion: [Int: Int] = [:]
+    var posts: [PostItem] = []
+    private var postsAround = Date.now
     private var started = false
 
     var waitingApprovals: Int { store.runs.values.filter { $0.status == .waitingApproval }.count }
+    var waitingReview: Int { contents.filter { $0.status == .needsReview }.count }
+    var postsNeedingYou: Int { posts.filter { $0.status == .needsHuman || $0.status == .failed }.count }
     var activeRuns: Int { store.runs.values.filter { $0.status.isActive }.count }
 
     func channelName(_ id: Int?) -> String {
@@ -78,6 +86,12 @@ final class AppModel {
         case "workflow.updated": await reloadWorkflows()
         case "channel.updated": await reloadEntities()
         case "terminal.opened", "terminal.closed": terminals = (try? await client?.terminals()) ?? terminals
+        case "content.updated":
+            if let id = e.payload["id"]?.intValue { contentVersion[id, default: 0] += 1 }
+            await reloadContent()
+        case "post.updated":
+            await reloadPosts(around: postsAround)
+            if let id = e.payload["content_id"]?.intValue { contentVersion[id, default: 0] += 1 }
         case "run.updated":
             if let id = e.payload["run_id"]?.intValue, store.runs[id] == nil || store.steps[id] == nil {
                 await loadRun(id)
@@ -101,6 +115,27 @@ final class AppModel {
         await reloadEntities()
         if let runs = try? await client?.runs(limit: 200) { store.ingest(runs) }
         terminals = (try? await client?.terminals()) ?? []
+        await reloadContent()
+        await reloadPosts(around: postsAround)
+    }
+
+    func reloadContent() async {
+        guard let client, let list = try? await client.content() else { return }
+        contents = list
+    }
+
+    /// Posts from a week before `date` to two weeks after it, plus every post that waits for a person.
+    func reloadPosts(around date: Date) async {
+        guard let client else { return }
+        postsAround = date
+        let cal = Calendar.current
+        let from = cal.date(byAdding: .day, value: -7, to: date)!, to = cal.date(byAdding: .day, value: 14, to: date)!
+        async let range = try? client.posts(start: from, end: to)
+        async let human = try? client.posts(status: "needs_human")
+        async let failed = try? client.posts(status: "failed")
+        let all = (await range ?? []) + (await human ?? []) + (await failed ?? [])
+        var seen = Set<Int>()
+        posts = all.filter { seen.insert($0.id).inserted }
     }
 
     func reloadWorkflows() async { workflows = (try? await client?.workflows()) ?? workflows }

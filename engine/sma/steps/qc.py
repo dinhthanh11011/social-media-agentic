@@ -41,11 +41,24 @@ async def qc(ctx: StepContext) -> dict:
     return out
 
 
+def clean_hashtags(tags: list[str]) -> list[str]:
+    """One `#word` per tag: no spaces or invisible characters (a soft hyphen breaks a tag on every platform), no repeats."""
+    import unicodedata
+    out, seen = [], set()
+    for t in tags:
+        w = "".join(c for c in t if not c.isspace() and unicodedata.category(c) not in ("Cf", "Cc")).lstrip("#")
+        if w and w.lower() not in seen:
+            seen.add(w.lower())
+            out.append(f"#{w}")
+    return out
+
+
 @step_type("caption_post")
 async def caption_post(ctx: StepContext) -> dict:
     """The text of the post, and the `content` row that publishing starts from."""
     script, topic = ctx.inputs["script"], ctx.inputs["topic_pick"]
     r = await run_json(ctx, "caption_post", {**channel_vars(ctx), "script": script_text(script)}, schema="caption")
+    r["hashtags"] = clean_hashtags(r["hashtags"])
     credits = [*([m] if (m := ctx.inputs.get("music", {}).get("credit")) else []),
                *(f"Photo: {c}" for c in ctx.inputs.get("visuals", {}).get("credits", []))]
     out = {**r, "credits": credits, "youtube_description": "\n\n".join(

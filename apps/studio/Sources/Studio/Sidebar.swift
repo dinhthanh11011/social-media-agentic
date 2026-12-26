@@ -23,7 +23,6 @@ enum Page: String, CaseIterable, Identifiable {
     /// Phase in which the page gets real content (nil = built).
     var comingIn: Int? {
         switch self {
-        case .review, .calendar: 3
         case .analytics, .trends: 4
         case .proposals: 5
         default: nil
@@ -41,7 +40,7 @@ enum Page: String, CaseIterable, Identifiable {
         }
     }
 
-    static let main: [Page] = [.dashboard, .runs, .workflows, .channels, .terminals]
+    static let main: [Page] = [.dashboard, .review, .calendar, .runs, .workflows, .channels, .terminals]
     static let later: [Page] = allCases.filter { $0.comingIn != nil }
 }
 
@@ -68,6 +67,8 @@ struct RootView: View {
                     case .workflows: WorkflowsView()
                     case .channels: ChannelsView()
                     case .terminals: TerminalsView()
+                    case .review: ReviewView()
+                    case .calendar: CalendarView()
                     case .settings: SettingsView()
                     default: Placeholder(page: model.page)
                     }
@@ -83,7 +84,16 @@ struct RootView: View {
     }
 
     private func row(_ p: Page) -> some View {
-        Label(p.title, systemImage: p.icon).badge(p == .runs ? model.waitingApprovals : 0).tag(p)
+        Label(p.title, systemImage: p.icon).badge(badge(p)).tag(p)
+    }
+
+    private func badge(_ p: Page) -> Int {
+        switch p {
+        case .runs: model.waitingApprovals
+        case .review: model.waitingReview
+        case .calendar: model.postsNeedingYou
+        default: 0
+        }
     }
 }
 

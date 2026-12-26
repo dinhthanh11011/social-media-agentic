@@ -137,6 +137,41 @@ public final class EngineClient: @unchecked Sendable {
     }
 
     // secrets + terminals
+    // ---- review and calendar ----
+    public func content(status: String? = nil, channelId: Int? = nil) async throws -> [ContentItem] {
+        try await request("GET", "/content", query: ["status": status, "channel_id": channelId.map(String.init)])
+    }
+    public func content(_ id: Int) async throws -> ContentItem { try await request("GET", "/content/\(id)") }
+    struct ContentEdit: Encodable { let caption: String?; let hashtags: [String]?; let title: String? }
+    @discardableResult
+    public func editContent(_ id: Int, caption: String? = nil, hashtags: [String]? = nil, title: String? = nil) async throws -> ContentItem {
+        try await request("PATCH", "/content/\(id)", body: ContentEdit(caption: caption, hashtags: hashtags, title: title))
+    }
+    struct Reason: Encodable { let reason: String }
+    struct Redo: Encodable { let from: String; let note: String }
+    public func approveContent(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/content/\(id)/approve") }
+    public func rejectContent(_ id: Int, reason: String) async throws {
+        let _: EmptyBody = try await request("POST", "/content/\(id)/reject", body: Reason(reason: reason))
+    }
+    /// Makes the video again from `from` ("script" or "storyboard"), with a note for that step.
+    public func redoContent(_ id: Int, from: String, note: String) async throws {
+        let _: EmptyBody = try await request("POST", "/content/\(id)/redo", body: Redo(from: from, note: note))
+    }
+    public func posts(status: String? = nil, start: Date? = nil, end: Date? = nil) async throws -> [PostItem] {
+        try await request("GET", "/posts", query: ["status": status, "start": start.map(EngineDate.string),
+                                                   "end": end.map(EngineDate.string)])
+    }
+    struct Move: Encodable { let scheduled_at: String }
+    struct Resolve: Encodable { let published: Bool; let url: String }
+    public func movePost(_ id: Int, to date: Date) async throws {
+        let _: EmptyBody = try await request("PATCH", "/posts/\(id)", body: Move(scheduled_at: EngineDate.string(date)))
+    }
+    public func postNow(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/now") }
+    /// For a post that waits for a person: it is online (`published`), or it should be tried again.
+    public func resolvePost(_ id: Int, published: Bool, url: String = "") async throws {
+        let _: EmptyBody = try await request("POST", "/posts/\(id)/resolve", body: Resolve(published: published, url: url))
+    }
+
     public func secrets() async throws -> [String: Bool] { try await request("GET", "/secrets") }
     public func setSecret(_ name: String, _ value: String) async throws {
         let _: EmptyBody = try await request("PUT", "/secrets/\(name)", body: ["value": value])

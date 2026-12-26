@@ -268,7 +268,9 @@ struct StepDetail: View {
     private var fileList: some View {
         HStack(spacing: 0) {
             if !videos.isEmpty {
-                VideoPreview(videos: videos).frame(minWidth: 240, maxWidth: 420)
+                VideoPreview(videos: videos.map { VideoFile(format: $0.label, path: $0.path) },
+                             version: videos.map(\.id).description)
+                    .frame(minWidth: 240, maxWidth: 420)
                 Divider()
             }
             rows
@@ -331,32 +333,6 @@ struct StepDetail: View {
 }
 
 /// Plays the finished video in the shape the user picks.
-private struct VideoPreview: View {
-    let videos: [Artifact]
-    @State private var chosen: String?
-    @State private var player = AVPlayer()
-
-    private var path: String { chosen.flatMap { c in videos.first { $0.path == c }?.path } ?? videos[0].path }
-
-    var body: some View {
-        VStack(spacing: 8) {
-            VideoPlayer(player: player)
-            if videos.count > 1 {
-                Picker("Shape", selection: Binding(get: { path }, set: { chosen = $0 })) {
-                    ForEach(videos) { Text(ConfigCatalog.choice($0.label)).tag($0.path) }
-                }
-                .pickerStyle(.segmented).labelsHidden()
-            }
-        }
-        .padding(12)
-        // The id changes with every new render, even when the path stays the same.
-        .task(id: videos.first { $0.path == path }?.id) {
-            player.replaceCurrentItem(with: AVPlayerItem(url: URL(fileURLWithPath: path)))
-        }
-        .onDisappear { player.pause() }
-    }
-}
-
 private struct Thumbnail: View {
     let url: URL
     @State private var image: NSImage?

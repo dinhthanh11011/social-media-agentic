@@ -16,7 +16,9 @@ let package = Package(
         .executableTarget(
             name: "Studio",
             dependencies: ["StudioCore", .product(name: "SwiftTerm", package: "SwiftTerm")],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            swiftSettings: [.swiftLanguageMode(.v5)],
+            // SwiftUI's VideoPlayer subclasses AVPlayerView; without this the app stops the first time a player appears.
+            linkerSettings: [.linkedFramework("AVKit")]
         ),
         .testTarget(
             name: "StudioCoreTests",

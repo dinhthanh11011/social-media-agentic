@@ -108,3 +108,8 @@ async def test_caption_post_fills_the_content_row(make_ctx, agent, conn):
     ctx.inputs, ctx.config.autonomy.publish_mode = IN, "auto"
     await step.caption_post(ctx)
     assert conn.execute("select status from content").fetchone()["status"] == "ready"
+
+
+def test_hashtags_are_cleaned():
+    assert step.clean_hashtags(["bonecondu\u00adction", "#Science", " space tag ", "#", "zero\u200bwidth", "science"]) == \
+        ["#boneconduction", "#Science", "#spacetag", "#zerowidth"]
