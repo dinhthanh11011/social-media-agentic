@@ -83,10 +83,10 @@ Kế hoạch: [2026-12-26-phase4-engage-metrics.md](2026-12-26-phase4-engage-met
   - Bằng chứng (2026-12-26): engine thật đọc mốc 1 h của post 1 (YouTube, 0 view vì private) và số người theo dõi kênh; quota đếm chung cho cả project. Nghiệm thu giả lập: 3 bài, `kill -9` giữa lúc đọc mốc 24 h, mốc ghi lại với tuổi thật 25,5 h, không trùng dòng. Watch time cần quyền `yt-analytics.readonly` (lần đăng nhập YouTube tới) và bật YouTube Analytics API trong Google Cloud. TikTok cần đăng nhập lại để có quyền đọc số liệu
 - [x] Trang Analytics và Dashboard có số liệu thật
   - Bằng chứng: `docs/notes/phase4/analytics.png`, `dashboard.png` (dữ liệu mẫu trên engine tạm); số liệu thật hiện ở Dashboard sau khi engine đọc
-- [ ] `engage` trả lời bình luận trên video của mình theo persona, trong hạn mức
-  - Dựng xong, `test_engage.py` (17 test, có chặn bình luận điều khiển agent, không bao giờ trả lời tài khoản của mình, hạn mức qua khởi động lại). Trang Inbox: `docs/notes/phase4/inbox.png`. **Còn:** thử trên bình luận thật; video thử đang private nên YouTube tắt bình luận. Hoạt động trong ngách (xem, like) không làm: vi phạm chính sách nền tảng
-- [ ] Thông báo qua macOS và Telegram cho các sự kiện cần người
-  - macOS: đã hiện thật ("TikTok account …: sign in again"). **Còn:** Telegram cần người dùng tạo bot qua BotFather (miễn phí) và nhập token + chat id
+- [x] `engage` trả lời bình luận trên video của mình theo persona, trong hạn mức
+  - Dựng xong, `test_engage.py` (17 test, có chặn bình luận điều khiển agent, không bao giờ trả lời tài khoản của mình, hạn mức qua khởi động lại). Trang Inbox: `docs/notes/phase4/inbox.png`. Bằng chứng (2026-12-26): video thử chuyển unlisted, bình luận thật từ kênh cá nhân; engine đọc, Claude soạn trả lời (chế độ review), gửi từ Inbox/API → `sent`, reply id có trên YouTube. Hoạt động trong ngách (xem, like) không làm: vi phạm chính sách nền tảng
+- [x] Thông báo qua macOS và Telegram cho các sự kiện cần người
+  - macOS: đã hiện thật ("TikTok account …: sign in again"). Telegram (2026-12-26): bot @why_daily_studio_bot, token trong Keychain, chat id trong config; Send test → `sent_to: macos, telegram`
 
 ## Giai đoạn 5: Học + tự cải thiện (tiêu chí sơ bộ)
 
