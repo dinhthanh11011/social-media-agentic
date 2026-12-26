@@ -428,3 +428,10 @@ async def test_a_video_with_comments_off_is_skipped(connected):
 
     got = await youtube.YouTubeAdapter(transport=httpx.MockTransport(api)).fetch_comments(7, ["private1", "v2"], since=None)
     assert [c.platform_comment_id for c in got] == ["c9"]
+
+
+async def test_a_youtube_login_without_comment_permission_is_not_ok(connected):
+    secrets.set_account_token(7, json.dumps({"refresh_token": "r1", "access_token": "a1", "expires_at": time.time() + 3600,
+                                             "scope": "https://www.googleapis.com/auth/youtube.upload"}))
+    s = await youtube.YouTubeAdapter().check(7)
+    assert s.ok is False and "sign in again" in s.message.lower()

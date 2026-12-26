@@ -80,7 +80,8 @@ async def sign_in(account_id: int, open_url, transport: httpx.AsyncBaseTransport
 
 def _token(d: dict) -> dict:
     return {"access_token": d["access_token"], "refresh_token": d["refresh_token"], "expires_at": time.time() + d["expires_in"],
-            "refresh_expires_at": time.time() + d.get("refresh_expires_in", 0), "open_id": d.get("open_id", "")}
+            "refresh_expires_at": time.time() + d.get("refresh_expires_in", 0), "open_id": d.get("open_id", ""),
+            "scope": d.get("scope", "")}  # what the person allowed: a later version may ask for more
 
 
 _LOCKS: dict[tuple[int, int], asyncio.Lock] = {}
@@ -122,6 +123,9 @@ class TikTokAdapter:
         try:
             async with self._http() as http:
                 await self._access(http, account_id)
+            granted = set(filter(None, json.loads(secrets.get_account_token(account_id) or "{}").get("scope", "").split(",")))
+            if granted and (missing := set(SCOPES.split(",")) - granted):
+                return AccountStatus(ok=False, message=f"Sign in again to allow {', '.join(sorted(missing))}")
             return AccountStatus(ok=True, message="connected", private_only=self.mode == "direct")
         except NeedsHuman as e:
             return AccountStatus(ok=False, message=str(e))

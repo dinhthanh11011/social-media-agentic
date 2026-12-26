@@ -364,6 +364,11 @@ private struct ConnectionRow: View {
                     Label(s.ok == false ? (s.message ?? "Sign in again") : "Connected",
                           systemImage: s.ok == false ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                         .foregroundStyle(s.ok == false ? .orange : .green, .primary)
+                    if s.ok == false {
+                        Button("Sign in again…") { busy = true; run { try await $0.connect(account: account.id) } }
+                            .buttonStyle(.borderedProminent)
+                            .help("Opens the sign-in page in your browser; the app asks only for what it needs")
+                    }
                     Button("Disconnect") { run { try await $0.disconnect(account: account.id) } }
                 } else if state?.supported == true {
                     Text("Posts go to a folder").foregroundStyle(.secondary)

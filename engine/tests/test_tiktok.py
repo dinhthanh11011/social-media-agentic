@@ -266,3 +266,15 @@ async def test_tiktok_missing_scope_asks_to_sign_in_again(connected):
 
 def test_tiktok_asks_for_stats_and_video_list():
     assert set(tiktok.SCOPES.split(",")) >= {"user.info.stats", "video.list"}
+
+
+async def test_a_login_without_the_reading_permissions_is_not_ok(connected):
+    secrets.set_account_token(9, json.dumps({"refresh_token": "r1", "access_token": "a1", "expires_at": time.time() + 3600,
+                                             "scope": "user.info.basic,video.upload,video.publish"}))
+    s = await tiktok.TikTokAdapter().check(9)
+    assert s.ok is False and "sign in again" in s.message.lower()
+
+
+def test_the_granted_permissions_are_kept_with_the_login():
+    t = tiktok._token({"access_token": "a", "refresh_token": "r", "expires_in": 60, "scope": "user.info.basic,video.list"})
+    assert t["scope"] == "user.info.basic,video.list"

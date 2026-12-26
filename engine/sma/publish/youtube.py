@@ -59,7 +59,8 @@ async def exchange(http: httpx.AsyncClient, code: str, verifier: str, redirect_u
     if r.status_code != 200:
         raise RuntimeError(f"Google refused the sign-in: {r.text[:300]}")
     d = r.json()
-    return {"refresh_token": d["refresh_token"], "access_token": d["access_token"], "expires_at": time.time() + d["expires_in"]}
+    return {"refresh_token": d["refresh_token"], "access_token": d["access_token"], "expires_at": time.time() + d["expires_in"],
+            "scope": d.get("scope", "")}
 
 
 class CommentsOff(Exception):
@@ -116,6 +117,10 @@ class YouTubeAdapter:
         try:
             async with self._http() as http:
                 await self._access(http, account_id)
+            granted = set(json.loads(secrets.get_account_token(account_id) or "{}").get("scope", "").split())
+            needed = {s for s in SCOPE.split() if not s.endswith("yt-analytics.readonly")}  # watch time is a bonus
+            if granted and needed - granted:
+                return AccountStatus(ok=False, message="Sign in again to allow reading statistics and answering comments")
             return AccountStatus(ok=True, message="connected")
         except NeedsHuman as e:
             return AccountStatus(ok=False, message=str(e))

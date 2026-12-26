@@ -297,3 +297,12 @@ async def test_the_posts_range_takes_z_times(client, state):
     got = (await client.get("/posts", params={"start": z(at - timedelta(minutes=1)), "end": z(at + timedelta(minutes=1))})).json()
     assert [p["id"] for p in got] == [pid]
     assert (await client.get("/posts", params={"start": "soon"})).status_code == 422
+
+
+async def test_a_connected_account_that_lacks_a_permission_says_so(client, state):
+    from sma import secrets
+    p = state.conn.execute("insert into platform(key, name) values ('tiktok','TikTok')").lastrowid
+    a = state.conn.execute("insert into account(platform_id, handle, health) values (?, 'why', 'needs_scope')", (p,)).lastrowid
+    secrets.set_account_token(a, '{"refresh_token": "r", "access_token": "x", "expires_at": 9999999999}')
+    d = (await client.get(f"/accounts/{a}/connection")).json()
+    assert d["connected"] is True and d["ok"] is False and "sign in again" in d["message"].lower()

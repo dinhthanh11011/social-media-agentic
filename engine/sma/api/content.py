@@ -256,6 +256,8 @@ def mount_connection_routes(app: FastAPI, state, A) -> None:
     from ..publish import tiktok, youtube
 
     conn = state.conn
+    HEALTH_MESSAGES = {"needs_scope": "A new permission is needed: sign in again",
+                       "login_expired": "The login expired: sign in again"}
     SIGN_IN = {"youtube": lambda: youtube.sign_in, "tiktok": lambda: tiktok.sign_in}
 
     def account(aid: int):
@@ -279,6 +281,10 @@ def mount_connection_routes(app: FastAPI, state, A) -> None:
         if st["connected"] and (ad := state.extra["publisher"].adapters.get(r["key"])):
             s = await ad.check(aid)
             st |= {"ok": s.ok, "message": s.message}
+            # What the platform said while working (a read refused for a missing permission) counts too.
+            health = conn.execute("select health from account where id=?", (aid,)).fetchone()["health"]
+            if s.ok and health in HEALTH_MESSAGES:
+                st |= {"ok": False, "message": HEALTH_MESSAGES[health]}
         return st
 
     @app.post("/accounts/{aid}/connection", dependencies=A)
