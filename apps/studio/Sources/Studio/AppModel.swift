@@ -30,6 +30,8 @@ final class AppModel {
     var posts: [PostItem] = []
     var comments: [CommentItem] = []
     var repliesNeedingYou: Int { comments.filter(\.needsUser).count }
+    var proposals: [Proposal] = []
+    var proposalsWaiting: Int { proposals.filter(\.isWaiting).count }
     private var postsAround = Date.now
     private var started = false
 
@@ -95,6 +97,7 @@ final class AppModel {
             await reloadPosts(around: postsAround)
             if let id = e.payload["content_id"]?.intValue { contentVersion[id, default: 0] += 1 }
         case "comment.drafted", "comment.updated", "comment.sent", "comments.updated": await reloadComments()
+        case "proposal.created", "proposal.updated": await reloadProposals()
         case "run.updated":
             if let id = e.payload["run_id"]?.intValue, store.runs[id] == nil || store.steps[id] == nil {
                 await loadRun(id)
@@ -121,7 +124,10 @@ final class AppModel {
         await reloadContent()
         await reloadPosts(around: postsAround)
         await reloadComments()
+        await reloadProposals()
     }
+
+    func reloadProposals() async { proposals = (try? await client?.proposals()) ?? proposals }
 
     func reloadComments() async { comments = (try? await client?.comments()) ?? comments }
 

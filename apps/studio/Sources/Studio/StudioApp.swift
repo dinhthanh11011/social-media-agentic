@@ -67,7 +67,8 @@ struct StudioCommands: Commands {
         }
         CommandMenu("Go") {
             ForEach(Array(Page.main.enumerated()), id: \.element) { i, p in
-                Button(p.title) { model.page = p }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)")))
+                Button(p.title) { model.page = p }  // ⌘1 to ⌘9: the tenth page has none
+                    .keyboardShortcut(i < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) : nil)
             }
             Divider()
             Button("Reload") { Task { await model.reloadAll() } }.keyboardShortcut("r")

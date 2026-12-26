@@ -146,6 +146,18 @@ struct ChannelEditor: View {
                 LabeledContent("Preview") { BrandPreview(form: form) }
             }
             Section {
+                Text(channel.playbookMd.isEmpty ? "Nothing learned yet. After the first videos have numbers, the app writes here what works for this channel." : channel.playbookMd)
+                    .foregroundStyle(channel.playbookMd.isEmpty ? .secondary : .primary)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Learn now") {
+                    model.act { _ = try await $0.learnNow(channel: channel.id); await model.reloadEntities(); await model.reloadProposals() }
+                }
+                .help("Read this channel's numbers and update the playbook now (uses your Claude plan)")
+            } header: { Text("Playbook") } footer: {
+                FormNote("Updated each morning from the numbers. The writers read it before every video. Changes are listed under Proposals.")
+            }
+            Section {
                 Button("Open settings for this channel") {
                     model.settingsScope = SettingsScope(level: "channel", id: channel.id)
                     model.page = .settings

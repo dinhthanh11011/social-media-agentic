@@ -25,7 +25,6 @@ enum Page: String, CaseIterable, Identifiable {
     var comingIn: Int? {
         switch self {
         case .trends: 4
-        case .proposals: 5
         default: nil
         }
     }
@@ -42,7 +41,7 @@ enum Page: String, CaseIterable, Identifiable {
         }
     }
 
-    static let main: [Page] = [.dashboard, .review, .calendar, .analytics, .inbox, .runs, .workflows, .channels, .terminals]
+    static let main: [Page] = [.dashboard, .review, .calendar, .analytics, .inbox, .proposals, .runs, .workflows, .channels, .terminals]
     static let later: [Page] = allCases.filter { $0.comingIn != nil }
 }
 
@@ -73,6 +72,7 @@ struct RootView: View {
                     case .calendar: CalendarView()
                     case .analytics: AnalyticsView()
                     case .inbox: InboxView()
+                    case .proposals: ProposalsView()
                     case .settings: SettingsView()
                     default: Placeholder(page: model.page)
                     }
@@ -97,6 +97,7 @@ struct RootView: View {
         case .review: model.waitingReview
         case .calendar: model.postsNeedingYou
         case .inbox: model.repliesNeedingYou
+        case .proposals: model.proposalsWaiting
         default: 0
         }
     }
