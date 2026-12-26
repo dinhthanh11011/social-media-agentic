@@ -83,7 +83,8 @@ public enum ConfigCatalog {
         "publishing.max_shoppable_per_day": .init("Product videos per day", "Most videos with products in one day."),
         "notifications.macos": .init("Mac notifications", "Show notifications on this Mac."),
         "notifications.telegram": .init("Telegram", "Needs a Telegram bot token under API keys."),
-        "notifications.events": .init("Notify about", "Event names, separated by commas."),
+        "notifications.telegram_chat_id": .init("Telegram chat id", "Send your bot a message, then open api.telegram.org/bot<token>/getUpdates and copy chat.id."),
+        "notifications.events": .init("Notify about", "Any of needs_human, run_failed, budget_blocked, login_expired, comment_drafted, separated by commas."),
     ]
 
     public static let fields = Dictionary(uniqueKeysWithValues: ordered.map { ($0.key, $0.value) })

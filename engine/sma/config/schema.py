@@ -103,7 +103,9 @@ class Publishing(_G):
 class Notifications(_G):
     macos: bool = True
     telegram: bool = False
-    events: list[str] = Field(default_factory=lambda: ["needs_human", "run_failed", "budget_blocked"])
+    telegram_chat_id: str = Field("", max_length=40)  # your chat with the bot: message the bot, then open getUpdates
+    events: list[str] = Field(default_factory=lambda: ["needs_human", "run_failed", "budget_blocked", "login_expired",
+                                                       "comment_drafted"])
 
 
 class AppConfig(_G):

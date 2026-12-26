@@ -53,6 +53,8 @@ class EngineState:
         from ..insights.drafter import ClaudeDrafter
         from ..insights.engage import EngageService
         state.extra["engage"] = EngageService(conn, bus, store, adapters, ClaudeDrafter(conn, store))
+        from ..notify import MacSender, Notifier, TelegramSender
+        state.extra["notifier"] = Notifier(conn, store, [MacSender(), TelegramSender(store)])
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)
@@ -374,6 +376,10 @@ def create_app(state: EngineState) -> FastAPI:
     mount_connection_routes(app, state, A)
     from .insights import mount_insight_routes
     mount_insight_routes(app, state, A)
+
+    @app.post("/notifications/test", dependencies=A)
+    async def notification_test():
+        return {"sent_to": await state.extra["notifier"].test()}
 
     if state.terminals is not None:
         from ..agents.terminals import mount_terminal_routes

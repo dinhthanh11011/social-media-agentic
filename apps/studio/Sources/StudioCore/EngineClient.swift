@@ -193,6 +193,12 @@ public final class EngineClient: @unchecked Sendable {
     }
     public func sendReply(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/comments/\(id)/send") }
     public func skipReply(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/comments/\(id)/skip") }
+    struct SentTo: Decodable { let sent_to: [String] }
+    /// Sends a test notification; returns where it went ("macos", "telegram").
+    public func testNotification() async throws -> [String] {
+        let r: SentTo = try await request("POST", "/notifications/test")
+        return r.sent_to
+    }
     public func postNow(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/now") }
     /// Takes a post that has not gone out off the calendar.
     public func cancelPost(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/cancel") }

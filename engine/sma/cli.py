@@ -46,7 +46,8 @@ def _serve(port: int) -> None:
         await state.runner.resume_incomplete()
         state.extra["publisher"].recover()
         asyncio.get_running_loop().create_task(Scheduler(state.runner, state.extra["publisher"], 15.0,
-                                                      *(state.extra[k] for k in ("metrics", "engage") if k in state.extra)).loop())
+                                                      *(state.extra[k] for k in ("metrics", "engage", "notifier") if k in state.extra)).loop())
+        asyncio.get_running_loop().create_task(state.extra["notifier"].run(state.bus))
         state.bus.publish("engine.started", {"pid": os.getpid()})
 
     app.router.on_startup.append(_startup)
