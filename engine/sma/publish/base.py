@@ -59,6 +59,10 @@ class LoginExpired(NeedsHuman):
     """The account's login no longer works; a person signs in again. The service marks the account."""
 
 
+class NeedsScope(NeedsHuman):
+    """The login works but does not allow this read: a person signs in again once to grant it."""
+
+
 class MaybeOnline(NeedsHuman):
     """The upload began and then broke off: the video may be online already, so only a person may try again."""
 

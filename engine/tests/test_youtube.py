@@ -146,7 +146,8 @@ def test_authorize_url_uses_pkce_and_loopback():
     assert url.startswith("https://accounts.google.com/o/oauth2/v2/auth")
     assert q["code_challenge_method"] == "S256" and q["redirect_uri"] == "http://127.0.0.1:5555"
     assert q["scope"].split() == ["https://www.googleapis.com/auth/youtube.upload",  # post videos
-                                  "https://www.googleapis.com/auth/youtube.force-ssl"]  # edit the channel, reply to comments
+                                  "https://www.googleapis.com/auth/youtube.force-ssl",  # edit the channel, reply to comments
+                                  "https://www.googleapis.com/auth/yt-analytics.readonly"]  # watch time
     assert q["access_type"] == "offline"
     assert 43 <= len(verifier) <= 128 and q["state"] == "s"
 
@@ -299,3 +300,70 @@ async def test_a_token_that_runs_out_mid_upload_is_renewed_once(connected, clip)
     res = await adapter(g).publish(post(), {"9x16": clip})
     assert res.id == "vid123" and bytes(g.received) == clip.read_bytes() and g.refreshes == 1
     assert g.calls[-1].headers["Authorization"] == "Bearer a2"
+
+
+class Stats:
+    def __init__(self, analytics=True, scope_ok=True):
+        self.analytics, self.scope_ok, self.video_calls = analytics, scope_ok, []
+
+    def __call__(self, req: httpx.Request) -> httpx.Response:
+        if not self.scope_ok:
+            return httpx.Response(403, json={"error": {"code": 403, "errors": [{"reason": "insufficientPermissions"}],
+                                                       "message": "Request had insufficient authentication scopes."}})
+        if req.url.host == "youtubeanalytics.googleapis.com":
+            if not self.analytics:
+                return httpx.Response(403, json={"error": {"code": 403, "errors": [{"reason": "forbidden"}], "message": "no"}})
+            assert req.url.params["ids"] == "channel==MINE" and req.url.params["dimensions"] == "video"
+            ids = req.url.params["filters"].removeprefix("video==").split(",")
+            return httpx.Response(200, json={"columnHeaders": [{"name": "video"}, {"name": "estimatedMinutesWatched"},
+                                                               {"name": "averageViewDuration"}],
+                                             "rows": [[i, 3, 21] for i in ids]})
+        if req.url.path.endswith("/videos"):
+            ids = req.url.params["id"].split(",")
+            self.video_calls.append(len(ids))
+            return httpx.Response(200, json={"items": [{"id": i, "statistics": {"viewCount": "120", "likeCount": "7",
+                                                                                "commentCount": "2"}} for i in ids]})
+        if req.url.path.endswith("/channels"):
+            return httpx.Response(200, json={"items": [{"id": "UC1", "statistics": {"subscriberCount": "55", "viewCount": "900"}}]})
+        return httpx.Response(404)
+
+
+async def test_youtube_stats_parsed(connected):
+    s = Stats(analytics=False)
+    ids = [f"v{i}" for i in range(60)]
+    got = await youtube.YouTubeAdapter(transport=httpx.MockTransport(s)).post_metrics(7, ids)
+    assert s.video_calls == [50, 10] and len(got) == 60
+    m = got["v0"]
+    assert (m.views, m.likes, m.comments, m.shares, m.watch_time_s) == (120, 7, 2, None, None)
+    a = await youtube.YouTubeAdapter(transport=httpx.MockTransport(s)).account_metrics(7)
+    assert (a.followers, a.views) == (55, 900)
+
+
+async def test_youtube_watch_time_from_analytics(connected):
+    got = await youtube.YouTubeAdapter(transport=httpx.MockTransport(Stats())).post_metrics(7, ["v1"])
+    assert got["v1"].watch_time_s == 180 and got["v1"].avg_view_s == 21
+
+
+async def test_missing_scope_asks_to_sign_in_again(connected):
+    from sma.publish.base import NeedsScope
+    with pytest.raises(NeedsScope, match="sign in again"):
+        await youtube.YouTubeAdapter(transport=httpx.MockTransport(Stats(scope_ok=False))).post_metrics(7, ["v1"])
+
+
+async def test_metrics_leave_quota_for_uploads(connected, conn):
+    from sma.config.store import ConfigStore
+    from sma.publish.quota import QuotaBook
+    p = conn.execute("insert into platform(key, name) values ('youtube','YouTube')").lastrowid
+    conn.execute("insert into account(id, platform_id, handle) values (7, ?, 'why')", (p,))
+    store = ConfigStore(conn)
+    store.set("global", None, "publishing.youtube_daily_units", 100)
+    book = QuotaBook(conn, store)
+    book.add(7, 79)  # uploads already used most of today's units
+    s = Stats(analytics=False)
+    a = youtube.YouTubeAdapter(transport=httpx.MockTransport(s), quota=book)
+    await a.post_metrics(7, ["v1"])  # 79 + 1 = 80: still within 80 %
+    with pytest.raises(RetryLater):
+        await a.post_metrics(7, ["v2"])
+    assert s.video_calls == [1] and book.spent(7) == 80
+    book2 = QuotaBook(conn, store)  # the count lives in the database, not in memory
+    assert book2.spent(7) == 80

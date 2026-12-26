@@ -18,12 +18,13 @@ import httpx
 
 from .. import secrets
 from ..workflow.errors import RetryLater
-from .base import AccountStatus, LoginExpired, MaybeOnline, NeedsHuman, Post, Published, fit, tags
+from .base import (AccountMetrics, AccountStatus, LoginExpired, MaybeOnline, Metrics, NeedsHuman, NeedsScope, Post, Published,
+                   fit, tags)
 from .folder import FolderAdapter
 
 AUTH = "https://www.tiktok.com/v2/auth/authorize/"
 API = "https://open.tiktokapis.com"
-SCOPES = "user.info.basic,video.upload,video.publish"
+SCOPES = "user.info.basic,video.upload,video.publish,user.info.stats,video.list"  # posting, then reading numbers
 CHUNK = 10 * 1024 * 1024  # TikTok allows 5 to 64 MB a chunk
 MIN_CHUNK = 5 * 1024 * 1024
 LIMITS = {"rate_limit_exceeded", "spam_risk_too_many_posts", "spam_risk_too_many_pending_share", "reached_active_user_cap"}
@@ -141,6 +142,46 @@ class TikTokAdapter:
             later = datetime.now(timezone.utc) + (timedelta(minutes=2) if code == "rate_limit_exceeded" else timedelta(hours=6))
             raise RetryLater(later, f"TikTok's limit: {code}")
         raise RuntimeError(f"TikTok answered {r.status_code} {code}: {err.get('message', '')}"[:500])
+
+    async def _read(self, http: httpx.AsyncClient, req) -> dict:
+        r = await req
+        if "scope_not_authorized" in r.text:
+            raise NeedsScope("this TikTok login does not allow reading statistics: sign in again from Settings")
+        return self._raise(r)
+
+    async def _video_id(self, http: httpx.AsyncClient, auth: dict, publish_id: str) -> str | None:
+        """A post sent through the API is known by its publish id; the video id comes once it is public."""
+        d = await self._read(http, http.post(f"{API}/v2/post/publish/status/fetch/", headers=auth,
+                                             json={"publish_id": publish_id}))
+        ids = d.get("publicaly_available_post_id") or []  # TikTok's own spelling
+        return str(ids[0]) if ids else None
+
+    async def post_metrics(self, account_id: int, platform_post_ids: list[str]) -> dict[str, Metrics]:
+        async with self._http() as http:
+            auth = {"Authorization": f"Bearer {await self._access(http, account_id)}"}
+            video_of = {}
+            for pid in platform_post_ids:
+                vid = pid if pid.isdigit() else await self._video_id(http, auth, pid)
+                if vid:
+                    video_of[vid] = pid
+            out: dict[str, Metrics] = {}
+            ids = list(video_of)
+            for i in range(0, len(ids), 20):  # TikTok takes at most 20 ids a call
+                d = await self._read(http, http.post(
+                    f"{API}/v2/video/query/", headers=auth, params={"fields": "id,view_count,like_count,comment_count,share_count"},
+                    json={"filters": {"video_ids": ids[i:i + 20]}}))
+                for v in d.get("videos", []):
+                    if (pid := video_of.get(str(v.get("id")))) is not None:
+                        out[pid] = Metrics(views=v.get("view_count", 0), likes=v.get("like_count", 0),
+                                           comments=v.get("comment_count", 0), shares=v.get("share_count", 0))
+        return out
+
+    async def account_metrics(self, account_id: int) -> AccountMetrics:
+        async with self._http() as http:
+            auth = {"Authorization": f"Bearer {await self._access(http, account_id)}"}
+            d = await self._read(http, http.get(f"{API}/v2/user/info/", headers=auth,
+                                                params={"fields": "follower_count,likes_count,video_count"}))
+        return AccountMetrics(followers=d.get("user", {}).get("follower_count", 0))
 
     async def publish(self, post: Post, files: dict[str, Path]) -> Published:
         path = files[post.format]

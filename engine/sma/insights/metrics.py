@@ -1,9 +1,9 @@
 """Reads how published videos do at fixed ages, and each account's followers once a day."""
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from ..publish.base import LoginExpired, NeedsHuman
+from ..publish.base import LoginExpired, NeedsHuman, NeedsScope
 from ..workflow.errors import RetryLater
 
 log = logging.getLogger("sma.insights")
@@ -33,9 +33,11 @@ class MetricsService:
         except RetryLater as e:
             self.skip_until[account_id] = e.retry_at
             log.info("metrics for account %s wait until %s: %s", account_id, e.retry_at, e.reason)
-        except LoginExpired:
-            self.conn.execute("update account set health='login_expired' where id=?", (account_id,))
-            self.bus.publish("account.updated", {"id": account_id})
+        except (LoginExpired, NeedsScope) as e:
+            health = "login_expired" if isinstance(e, LoginExpired) else "needs_scope"
+            if self.conn.execute("update account set health=? where id=? and health<>?", (health, account_id, health)).rowcount:
+                self.bus.publish("account.updated", {"id": account_id})
+            self.skip_until[account_id] = now + timedelta(hours=1)  # not again every tick until a person signs in
         except NeedsHuman as e:
             log.info("metrics for account %s: %s", account_id, e)
         except Exception:  # noqa: BLE001 - one platform's trouble must not stop the others

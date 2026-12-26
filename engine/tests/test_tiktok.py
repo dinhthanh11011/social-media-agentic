@@ -157,7 +157,7 @@ def test_authorize_url_for_desktop():
     url, verifier = tiktok.authorize_url("ck", "http://127.0.0.1:5000/callback/", state="s")
     q = httpx.URL(url).params
     assert url.startswith("https://www.tiktok.com/v2/auth/authorize/")
-    assert q["client_key"] == "ck" and q["scope"] == "user.info.basic,video.upload,video.publish"
+    assert q["client_key"] == "ck" and q["scope"] == "user.info.basic,video.upload,video.publish,user.info.stats,video.list"
     assert q["code_challenge"] == hashlib.sha256(verifier.encode()).hexdigest()  # TikTok's desktop flow uses hex
     assert q["code_challenge_method"] == "S256" and q["redirect_uri"] == "http://127.0.0.1:5000/callback/"
 
@@ -214,3 +214,55 @@ def test_one_chunk_is_the_whole_file():
         chunk, count = tiktok.chunks(size)
         last = size - chunk * (count - 1)
         assert count >= 1 and (count > 1 or chunk == size) and last <= 128 * MB
+
+
+async def test_tiktok_video_query_batches_of_20(connected):
+    asked = []
+
+    def api(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/v2/video/query/" and "view_count" in req.url.params["fields"]
+        ids = json.loads(req.content)["filters"]["video_ids"]
+        asked.append(len(ids))
+        return httpx.Response(200, json={"data": {"videos": [{"id": i, "view_count": 10, "like_count": 2, "comment_count": 1,
+                                                              "share_count": 3} for i in ids]}, "error": {"code": "ok"}})
+
+    ids = [str(7000000000000000000 + i) for i in range(45)]
+    got = await tiktok.TikTokAdapter(transport=httpx.MockTransport(api)).post_metrics(9, ids)
+    assert asked == [20, 20, 5] and len(got) == 45
+    assert (got[ids[0]].views, got[ids[0]].likes, got[ids[0]].comments, got[ids[0]].shares) == (10, 2, 1, 3)
+
+
+async def test_tiktok_publish_ids_are_looked_up_first(connected):
+    def api(req: httpx.Request) -> httpx.Response:
+        if req.url.path == "/v2/post/publish/status/fetch/":
+            pid = json.loads(req.content)["publish_id"]
+            data = {"status": "PUBLISH_COMPLETE", "publicaly_available_post_id": [7123]} if pid == "v_inbox_file~1" else \
+                {"status": "SEND_TO_USER_INBOX"}
+            return httpx.Response(200, json={"data": data, "error": {"code": "ok"}})
+        ids = json.loads(req.content)["filters"]["video_ids"]
+        assert ids == ["7123"]
+        return httpx.Response(200, json={"data": {"videos": [{"id": "7123", "view_count": 5, "like_count": 0,
+                                                              "comment_count": 0, "share_count": 0}]}, "error": {"code": "ok"}})
+
+    got = await tiktok.TikTokAdapter(transport=httpx.MockTransport(api)).post_metrics(9, ["v_inbox_file~1", "v_inbox_file~2"])
+    assert list(got) == ["v_inbox_file~1"] and got["v_inbox_file~1"].views == 5  # the one still in the inbox has no numbers yet
+
+
+async def test_tiktok_follower_count(connected):
+    def api(req: httpx.Request) -> httpx.Response:
+        assert req.url.path == "/v2/user/info/" and "follower_count" in req.url.params["fields"]
+        return httpx.Response(200, json={"data": {"user": {"follower_count": 321, "likes_count": 9}}, "error": {"code": "ok"}})
+
+    m = await tiktok.TikTokAdapter(transport=httpx.MockTransport(api)).account_metrics(9)
+    assert m.followers == 321
+
+
+async def test_tiktok_missing_scope_asks_to_sign_in_again(connected):
+    from sma.publish.base import NeedsScope
+    api = lambda req: httpx.Response(401, json={"error": {"code": "scope_not_authorized", "message": "no"}})  # noqa: E731
+    with pytest.raises(NeedsScope):
+        await tiktok.TikTokAdapter(transport=httpx.MockTransport(api)).account_metrics(9)
+
+
+def test_tiktok_asks_for_stats_and_video_list():
+    assert set(tiktok.SCOPES.split(",")) >= {"user.info.stats", "video.list"}

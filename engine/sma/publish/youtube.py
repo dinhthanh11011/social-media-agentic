@@ -6,6 +6,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 import secrets as _rand
 import time
 from datetime import datetime, timedelta, timezone
@@ -17,14 +18,19 @@ import httpx
 
 from .. import secrets
 from ..workflow.errors import RetryLater
-from .base import AccountStatus, LoginExpired, MaybeOnline, NeedsHuman, Post, Published, fit, tags
+from .base import (AccountMetrics, AccountStatus, LoginExpired, MaybeOnline, Metrics, NeedsHuman, NeedsScope, Post,
+                   Published, fit, tags)
 
+log = logging.getLogger("sma.publish")
 AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN = "https://oauth2.googleapis.com/token"
 UPLOAD = "https://www.googleapis.com/upload/youtube/v3/videos"
 API = "https://www.googleapis.com/youtube/v3"
 # Post videos; edit the channel's description, keywords and banner, and (later) reply to comments.
-SCOPE = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl"
+SCOPE = ("https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.force-ssl "
+         "https://www.googleapis.com/auth/yt-analytics.readonly")  # watch time; a login without it just has none
+ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
+UPLOAD_UNITS = 1600  # what an upload has long cost; counting it high keeps more room for the next one
 RETRY = {500, 502, 503, 504}
 QUOTA = {"quotaExceeded", "uploadLimitExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"}
 
@@ -73,8 +79,9 @@ class YouTubeAdapter:
     formats = ["9x16", "16x9"]  # vertical and up to three minutes: a Short
 
     def __init__(self, privacy: str = "private", transport: httpx.AsyncBaseTransport | None = None,
-                 chunk: int = 8 * 1024 * 1024, backoff: float = 2.0):
+                 chunk: int = 8 * 1024 * 1024, backoff: float = 2.0, quota=None):
         self.privacy, self.transport, self.chunk, self.backoff = privacy, transport, chunk, backoff
+        self.quota = quota  # a QuotaBook; without one (tests, the command line) nothing is counted
 
     def _http(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=self.transport, timeout=httpx.Timeout(60, connect=15))
@@ -123,6 +130,8 @@ class YouTubeAdapter:
                                 headers=auth | {"X-Upload-Content-Length": str(total), "X-Upload-Content-Type": "video/mp4"},
                                 json=self._metadata(post))
             self._raise(r)
+            if self.quota:
+                self.quota.add(post.account_id, UPLOAD_UNITS)
             session = r.headers["Location"]
             try:
                 return await self._send(http, auth, session, path, total, post.format,
@@ -178,6 +187,59 @@ class YouTubeAdapter:
                     done = new
                     continue
                 self._raise(r)
+
+    async def _read(self, http: httpx.AsyncClient, account_id: int, auth: dict, path: str, params: dict) -> dict:
+        """One Data API read of one unit, if the day's quota leaves room for uploads."""
+        if self.quota and not self.quota.may_read(account_id, 1):
+            raise RetryLater(next_reset(), "keeping the rest of today's YouTube quota for uploads")
+        r = await http.get(f"{API}/{path}", params=params, headers=auth)
+        if self.quota:
+            self.quota.add(account_id, 1)
+        if r.status_code == 403 and "insufficient" in r.text.lower():
+            raise NeedsScope("this YouTube login does not allow reading statistics and comments: sign in again from Settings")
+        self._raise(r)
+        return r.json()
+
+    async def post_metrics(self, account_id: int, platform_post_ids: list[str]) -> dict[str, Metrics]:
+        out: dict[str, Metrics] = {}
+        async with self._http() as http:
+            auth = {"Authorization": f"Bearer {await self._access(http, account_id)}"}
+            for i in range(0, len(platform_post_ids), 50):
+                d = await self._read(http, account_id, auth, "videos",
+                                     {"part": "statistics", "id": ",".join(platform_post_ids[i:i + 50]), "maxResults": 50})
+                for v in d.get("items", []):
+                    st = v.get("statistics", {})
+                    out[v["id"]] = Metrics(views=int(st.get("viewCount", 0)), likes=int(st.get("likeCount", 0)),
+                                           comments=int(st.get("commentCount", 0)))
+            for vid, (minutes, avg) in (await self._watch_time(http, auth, list(out))).items():
+                out[vid].watch_time_s, out[vid].avg_view_s = minutes * 60, avg
+        return out
+
+    async def _watch_time(self, http: httpx.AsyncClient, auth: dict, ids: list[str]) -> dict[str, tuple[float, float]]:
+        """Minutes watched and average view seconds from YouTube Analytics; nothing when the login or project lacks it."""
+        if not ids:
+            return {}
+        today = datetime.now(timezone.utc).date()
+        try:
+            r = await http.get(ANALYTICS, headers=auth, params={
+                "ids": "channel==MINE", "startDate": (today - timedelta(days=365)).isoformat(), "endDate": today.isoformat(),
+                "metrics": "estimatedMinutesWatched,averageViewDuration", "dimensions": "video",
+                "filters": "video==" + ",".join(ids[:500])})
+            if r.status_code != 200:
+                log.info("no watch time from YouTube Analytics (%s)", r.status_code)
+                return {}
+            cols = [c["name"] for c in r.json().get("columnHeaders", [])]
+            return {row[cols.index("video")]: (float(row[cols.index("estimatedMinutesWatched")]),
+                                               float(row[cols.index("averageViewDuration")])) for row in r.json().get("rows", [])}
+        except (httpx.HTTPError, ValueError, KeyError):
+            return {}
+
+    async def account_metrics(self, account_id: int) -> AccountMetrics:
+        async with self._http() as http:
+            auth = {"Authorization": f"Bearer {await self._access(http, account_id)}"}
+            d = await self._read(http, account_id, auth, "channels", {"part": "statistics", "mine": "true"})
+        st = (d.get("items") or [{}])[0].get("statistics", {})
+        return AccountMetrics(followers=int(st.get("subscriberCount", 0)), views=int(st.get("viewCount", 0)))
 
     async def set_branding(self, account_id: int, *, description: str, keywords: list[str] = (),
                            language: str | None = None, banner: Path | None = None) -> str:

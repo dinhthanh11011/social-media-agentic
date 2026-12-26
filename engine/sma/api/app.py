@@ -46,7 +46,8 @@ class EngineState:
         from ..publish.youtube import YouTubeAdapter
         from ..publish.tiktok import TikTokAdapter
         from ..insights.metrics import MetricsService
-        adapters = {"folder": FolderAdapter(), "youtube": YouTubeAdapter(), "tiktok": TikTokAdapter()}
+        from ..publish.quota import QuotaBook
+        adapters = {"folder": FolderAdapter(), "youtube": YouTubeAdapter(quota=QuotaBook(conn, store)), "tiktok": TikTokAdapter()}
         state.extra["publisher"] = PublishService(conn, bus, store, adapters)
         state.extra["metrics"] = MetricsService(conn, bus, store, adapters)
         try:

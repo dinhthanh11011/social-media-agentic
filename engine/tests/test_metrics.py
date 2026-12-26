@@ -116,3 +116,10 @@ async def test_expired_login_marks_the_account(world):
     conn, a, _ = world
     await service(conn, Reader(fail=LoginExpired("gone"))).tick(T0 + timedelta(hours=2))
     assert conn.execute("select health from account where id=?", (a,)).fetchone()[0] == "login_expired"
+
+
+async def test_a_missing_permission_marks_the_account(world):
+    from sma.publish.base import NeedsScope
+    conn, a, _ = world
+    await service(conn, Reader(fail=NeedsScope("sign in again"))).tick(T0 + timedelta(hours=2))
+    assert conn.execute("select health from account where id=?", (a,)).fetchone()[0] == "needs_scope"
