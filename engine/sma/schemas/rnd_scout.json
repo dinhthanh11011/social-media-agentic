@@ -1,0 +1,24 @@
+{
+ "type": "object",
+ "additionalProperties": false,
+ "required": ["ideas"],
+ "properties": {
+  "ideas": {
+   "type": "array", "maxItems": 8,
+   "items": {
+    "type": "object", "additionalProperties": false,
+    "required": ["title", "summary", "kind", "sources", "worth", "reason", "free", "effort"],
+    "properties": {
+     "title": {"type": "string", "maxLength": 100},
+     "summary": {"type": "string", "maxLength": 600},
+     "kind": {"type": "string", "enum": ["soft", "skill", "code"]},
+     "sources": {"type": "array", "maxItems": 5, "items": {"type": "string", "maxLength": 400}},
+     "worth": {"type": "string", "enum": ["yes", "maybe", "no"]},
+     "reason": {"type": "string", "maxLength": 400},
+     "free": {"type": "boolean"},
+     "effort": {"type": "string", "enum": ["small", "medium", "large"]}
+    }
+   }
+  }
+ }
+}

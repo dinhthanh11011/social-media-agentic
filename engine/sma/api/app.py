@@ -64,6 +64,8 @@ class EngineState:
         state.extra["repo"] = code
         state.extra["builder"] = Builder(conn, bus, code, home, ClaudeEditor(store), run_tests)
         state.extra["upgrade"] = UpgradeWatch(conn, bus, code, home)
+        from ..improve.scout import ScoutService, searcher
+        state.extra["scout"] = ScoutService(conn, bus, store, searcher(conn, store))
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)
