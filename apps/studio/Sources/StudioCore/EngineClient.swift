@@ -177,6 +177,13 @@ public final class EngineClient: @unchecked Sendable {
     public func movePost(_ id: Int, to date: Date) async throws {
         let _: EmptyBody = try await request("PATCH", "/posts/\(id)", body: Move(scheduled_at: EngineDate.string(date)))
     }
+    public func metricsSummary() async throws -> [ChannelSummary] { try await request("GET", "/metrics/summary") }
+    public func postMetrics(channel: Int? = nil) async throws -> [PostMetrics] {
+        try await request("GET", "/metrics/posts", query: ["channel_id": channel.map(String.init)])
+    }
+    public func followerSeries(account: Int, days: Int = 30) async throws -> [SeriesPoint] {
+        try await request("GET", "/metrics/accounts/\(account)/series", query: ["days": String(days)])
+    }
     public func postNow(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/now") }
     /// Takes a post that has not gone out off the calendar.
     public func cancelPost(_ id: Int) async throws { let _: EmptyBody = try await request("POST", "/posts/\(id)/cancel") }

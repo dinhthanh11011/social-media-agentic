@@ -369,6 +369,8 @@ def create_app(state: EngineState) -> FastAPI:
     mount_content_routes(app, state, A)
     mount_post_routes(app, state, A)
     mount_connection_routes(app, state, A)
+    from .insights import mount_insight_routes
+    mount_insight_routes(app, state, A)
 
     if state.terminals is not None:
         from ..agents.terminals import mount_terminal_routes
