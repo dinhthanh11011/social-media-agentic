@@ -135,3 +135,35 @@ async def test_folder_has_everything_needed_to_post(world, tmp_path):
     text = (d / "post.txt").read_text()
     assert "Ice melts under you." in text and "Music: M" in text and "#science #ice" in text
     assert "AI-generated" in text  # the AI label is never dropped
+
+
+def test_connected_accounts_get_their_platform_and_others_a_folder(conn):
+    from sma import secrets
+    from sma.publish.calendar import schedule_ready
+    yt = conn.execute("insert into platform(key, name) values ('youtube','YouTube')").lastrowid
+    tt = conn.execute("insert into platform(key, name) values ('tiktok','TikTok')").lastrowid
+    a1 = conn.execute("insert into account(platform_id, handle) values (?, 'why-yt')", (yt,)).lastrowid
+    a2 = conn.execute("insert into account(platform_id, handle) values (?, 'why-tt')", (tt,)).lastrowid
+    secrets.set_account_token(a1, "{}")
+    for a in (a1, a2):
+        ch = conn.execute("insert into channel(account_id, name) values (?, 'c')", (a,)).lastrowid
+        conn.execute("insert into content(channel_id, title, status) values (?, 't', 'ready')", (ch,))
+    schedule_ready(conn, ConfigStore(conn), NOW)
+    got = {r["account_id"]: r["adapter"] for r in conn.execute("select account_id, adapter from post")}
+    assert got == {a1: "youtube", a2: "folder"}
+
+
+async def test_service_passes_the_channel_settings_to_the_adapter(world):
+    conn, _, pid = world
+    store = ConfigStore(conn)
+    ch = conn.execute("select channel_id from content").fetchone()["channel_id"]
+    store.set("channel", ch, "publishing.youtube_privacy", "unlisted")
+    seen = []
+
+    class Spy(FakeAdapter):
+        async def publish(self, post, files):
+            seen.append(post.options)
+            return await super().publish(post, files)
+
+    await PublishService(conn, EventBus(conn), store, {"fake": Spy()}).tick(NOW)
+    assert seen == [{"youtube_privacy": "unlisted"}]

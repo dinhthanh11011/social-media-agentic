@@ -199,3 +199,55 @@ def mount_post_routes(app: FastAPI, state, A) -> None:
             conn.execute("update post set status='scheduled', error=null, scheduled_at=? where id=?",
                          (datetime.now(timezone.utc).isoformat(), pid))
         return changed(pid)
+
+
+def mount_connection_routes(app: FastAPI, state, A) -> None:
+    """Sign an account in to its platform. Tokens stay in the Keychain; these routes only say whether one exists."""
+    import asyncio as _asyncio
+
+    from .. import secrets
+    from ..publish import youtube
+
+    conn = state.conn
+    SIGN_IN = {"youtube": lambda: youtube.sign_in}
+
+    def account(aid: int):
+        r = conn.execute("select a.id, p.key from account a join platform p on p.id=a.platform_id where a.id=?",
+                         (aid,)).fetchone()
+        if not r:
+            raise HTTPException(404, "no such account")
+        return r
+
+    async def open_in_browser(url: str) -> None:
+        p = await _asyncio.create_subprocess_exec("/usr/bin/open", url)
+        await p.wait()
+
+    @app.get("/accounts/{aid}/connection", dependencies=A)
+    async def connection(aid: int):
+        r = account(aid)
+        st = {"platform": r["key"], "supported": r["key"] in SIGN_IN, "connected": bool(secrets.get_account_token(aid))}
+        if st["connected"] and (ad := state.extra["publisher"].adapters.get(r["key"])):
+            s = await ad.check(aid)
+            st |= {"ok": s.ok, "message": s.message}
+        return st
+
+    @app.post("/accounts/{aid}/connection", dependencies=A)
+    async def connect(aid: int):
+        r = account(aid)
+        if r["key"] not in SIGN_IN:
+            raise HTTPException(422, f"{r['key']} cannot be connected yet; its posts go to a folder")
+        try:
+            await SIGN_IN[r["key"]]()(aid, open_in_browser)
+        except youtube.NeedsHuman as e:
+            raise HTTPException(422, str(e)) from None
+        except (RuntimeError, TimeoutError) as e:
+            raise HTTPException(400, str(e) or "the sign-in took too long") from None
+        state.bus.publish("account.updated", {"id": aid})
+        return {"ok": True}
+
+    @app.delete("/accounts/{aid}/connection", dependencies=A)
+    async def disconnect(aid: int):
+        account(aid)
+        secrets.delete_account_token(aid)
+        state.bus.publish("account.updated", {"id": aid})
+        return {"ok": True}

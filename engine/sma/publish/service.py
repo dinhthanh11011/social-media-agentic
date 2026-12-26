@@ -28,6 +28,10 @@ class PublishService:
         for r in due:
             await self._one(r["id"], now)
 
+    def _options(self, channel_id: int) -> dict:
+        pub = self.store.resolve(channel_id=channel_id).values.publishing
+        return {"youtube_privacy": pub.youtube_privacy}
+
     def _set(self, pid: int, **cols) -> None:
         self.conn.execute(f"update post set {', '.join(f'{k}=?' for k in cols)} where id=?", (*cols.values(), pid))
         row = self.conn.execute("select id, content_id, status, scheduled_at, url, error from post where id=?",
@@ -55,7 +59,8 @@ class PublishService:
             post = Post(id=pid, content_id=p["content_id"], account_id=p["account_id"], title=p["title"] or "",
                         caption=p["caption"], hashtags=json.loads(p["hashtags_json"] or "[]"),
                         youtube_description=p["youtube_description"] or "", format=fmt, ai_label=True,
-                        scheduled_at=datetime.fromisoformat(p["scheduled_at"]) if p["scheduled_at"] else None)
+                        scheduled_at=datetime.fromisoformat(p["scheduled_at"]) if p["scheduled_at"] else None,
+                        options=self._options(p["channel_id"]))
             res = await adapter.publish(post, files)
         except RetryLater as e:
             cfg = self.store.resolve(channel_id=p["channel_id"]).values

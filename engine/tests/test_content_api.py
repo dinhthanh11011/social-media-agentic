@@ -143,3 +143,27 @@ async def test_posts_move_post_now_and_resolve(client, state):
     r = await client.post(f"/posts/{pid}/resolve", json={"published": True, "url": "https://tiktok.com/@why/1"})
     assert r.json()["status"] == "published"
     assert (await client.get(f"/content/{cid}")).json()["status"] == "published"
+
+
+async def test_connect_an_account(client, state, monkeypatch):
+    from sma import secrets
+    from sma.publish import youtube
+    p = state.conn.execute("insert into platform(key, name) values ('youtube','YouTube')").lastrowid
+    a = state.conn.execute("insert into account(platform_id, handle) values (?, 'why')", (p,)).lastrowid
+    calls = []
+
+    async def fake_sign_in(account_id, open_url, **k):
+        calls.append(account_id)
+        secrets.set_account_token(account_id, '{"refresh_token": "r"}')
+
+    monkeypatch.setattr(youtube, "sign_in", fake_sign_in)
+    assert (await client.get(f"/accounts/{a}/connection")).json()["connected"] is False
+    r = await client.post(f"/accounts/{a}/connection")
+    assert r.status_code == 200 and calls == [a]
+    d = (await client.get(f"/accounts/{a}/connection")).json()
+    assert d["connected"] is True and d["platform"] == "youtube" and "refresh_token" not in str(d)
+    assert (await client.delete(f"/accounts/{a}/connection")).status_code == 200
+    assert (await client.get(f"/accounts/{a}/connection")).json()["connected"] is False
+    t = state.conn.execute("insert into platform(key, name) values ('instagram','Instagram')").lastrowid
+    b = state.conn.execute("insert into account(platform_id, handle) values (?, 'x')", (t,)).lastrowid
+    assert (await client.post(f"/accounts/{b}/connection")).status_code == 422

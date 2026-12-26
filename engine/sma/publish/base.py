@@ -17,6 +17,7 @@ class Post:
     format: str = "9x16"
     ai_label: bool = True
     scheduled_at: datetime | None = None
+    options: dict = field(default_factory=dict)  # settings of the channel an adapter may use
 
 
 @dataclass
@@ -40,7 +41,7 @@ class PlatformAdapter(Protocol):
     key: str
     formats: list[str]  # in order of preference
 
-    async def check(self) -> AccountStatus: ...
+    async def check(self, account_id: int) -> AccountStatus: ...
 
     async def publish(self, post: Post, files: dict[str, Path]) -> Published: ...
 

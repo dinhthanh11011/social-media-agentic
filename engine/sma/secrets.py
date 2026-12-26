@@ -3,9 +3,10 @@ import os
 import secrets as _rand
 
 import keyring
+import keyring.errors
 
 SERVICE = "SocialAgentic"
-ALLOWED = ("gemini_api_key", "pexels_api_key", "anthropic_api_key", "telegram_bot_token")
+ALLOWED = ("gemini_api_key", "pexels_api_key", "anthropic_api_key", "telegram_bot_token", "youtube_client", "tiktok_client")
 
 
 def _check(name: str) -> None:
@@ -25,6 +26,22 @@ def set_secret(name: str, value: str) -> None:
 
 def has_secret(name: str) -> bool:
     return bool(get_secret(name))
+
+
+def get_account_token(account_id: int) -> str | None:
+    """The platform login of one account (JSON). Never sent to Studio, logs or prompts."""
+    return keyring.get_password(SERVICE, f"account-token-{int(account_id)}")
+
+
+def set_account_token(account_id: int, value: str) -> None:
+    keyring.set_password(SERVICE, f"account-token-{int(account_id)}", value)
+
+
+def delete_account_token(account_id: int) -> None:
+    try:
+        keyring.delete_password(SERVICE, f"account-token-{int(account_id)}")
+    except keyring.errors.PasswordDeleteError:
+        pass
 
 
 def engine_token() -> str:

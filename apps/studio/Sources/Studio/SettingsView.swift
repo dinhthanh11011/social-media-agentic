@@ -281,6 +281,9 @@ private struct KeysPane: View {
         Info(id: "anthropic_api_key", title: "Anthropic", help: "Only if Claude access is set to API key.",
              link: "https://console.anthropic.com/settings/keys"),
         Info(id: "telegram_bot_token", title: "Telegram bot", help: "Notifications on your phone.", link: "https://t.me/BotFather"),
+        Info(id: "youtube_client", title: "YouTube OAuth client",
+             help: "Paste the JSON of a \"Desktop app\" OAuth client from your own Google Cloud project (free).",
+             link: "https://console.cloud.google.com/apis/credentials"),
     ]
 
     var body: some View {
@@ -303,6 +306,12 @@ private struct KeysPane: View {
             } header: { Text("API keys") } footer: {
                 FormNote("Keys are stored in the macOS Keychain. Studio never shows them again after you save them.")
             }
+            Section {
+                if model.accounts.isEmpty { Text("No accounts yet. Add one with a new channel.").foregroundStyle(.secondary) }
+                ForEach(model.accounts) { a in ConnectionRow(account: a) }
+            } header: { Text("Accounts") } footer: {
+                FormNote("A connected account posts by itself at its calendar times. Until then its videos go to a folder in Movies, ready to post by phone.")
+            }
         }
         .formStyle(.grouped)
         .task(id: model.online) { await load() }
@@ -313,6 +322,46 @@ private struct KeysPane: View {
 
     private struct SecretName: Identifiable { let id: String }
     private func load() async { present = (try? await model.client?.secrets()) ?? present }
+}
+
+private struct ConnectionRow: View {
+    @Environment(AppModel.self) private var model
+    let account: Account
+    @State private var state: Connection?
+    @State private var busy = false
+
+    private var platform: String { model.platforms.first { $0.id == account.platformId }?.name ?? "Platform" }
+
+    var body: some View {
+        LabeledContent {
+            HStack(spacing: 10) {
+                if busy { ProgressView().controlSize(.small); Text("Finish signing in in your browser").foregroundStyle(.secondary) }
+                else if let s = state, s.connected {
+                    Label(s.ok == false ? (s.message ?? "Sign in again") : "Connected",
+                          systemImage: s.ok == false ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(s.ok == false ? .orange : .green, .primary)
+                    Button("Disconnect") { run { try await $0.disconnect(account: account.id) } }
+                } else if state?.supported == true {
+                    Text("Posts go to a folder").foregroundStyle(.secondary)
+                    Button("Connect…") { busy = true; run { try await $0.connect(account: account.id) } }
+                } else {
+                    Text("Posts go to a folder").foregroundStyle(.secondary)
+                }
+            }
+        } label: {
+            Text("\(platform): \(account.handle)")
+        }
+        .task(id: model.online) { await load() }
+    }
+
+    private func load() async { state = try? await model.client?.connection(account: account.id) }
+
+    private func run(_ f: @escaping (EngineClient) async throws -> Void) {
+        model.act { c in
+            defer { Task { @MainActor in busy = false; await load() } }
+            try await f(c)
+        }
+    }
 }
 
 private struct SecretSheet: View {

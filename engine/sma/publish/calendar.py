@@ -52,6 +52,18 @@ def next_slot(cfg: Cadence, taken: list[datetime], now: datetime) -> datetime:
     raise ValueError(f"no free slot in the next {HORIZON_DAYS} days")
 
 
+CONNECTED = ("youtube", "tiktok")  # platforms with an adapter of their own
+
+
+def adapter_for(conn, account_id: int) -> str:
+    """The account's own platform once it is connected; until then, a folder to post from by hand."""
+    from .. import secrets
+    r = conn.execute("select p.key from account a join platform p on p.id=a.platform_id where a.id=?", (account_id,)).fetchone()
+    if r and r["key"] in CONNECTED and secrets.get_account_token(account_id):
+        return r["key"]
+    return "folder"
+
+
 def schedule_ready(conn, store, now: datetime) -> int:
     """Give every `ready` video one post on its channel's account, in that account's next free slot.
     Returns how many posts were made. Rejected or unreviewed videos never get here."""
@@ -69,9 +81,10 @@ def schedule_ready(conn, store, now: datetime) -> int:
         caption = "\n".join([(c["caption"] or "").rstrip(), *credits]) if credits else (c["caption"] or "").rstrip()
         videos = json.loads(c["videos_json"] or "{}")
         cur = conn.execute(
-            "insert or ignore into post(content_id, account_id, status, scheduled_at, caption, format, ai_label) "
-            "values (?,?,'scheduled',?,?,?,1)",
-            (c["id"], c["account_id"], at.astimezone(timezone.utc).isoformat(), caption, next(iter(videos), "9x16")))
+            "insert or ignore into post(content_id, account_id, status, scheduled_at, caption, format, adapter, ai_label) "
+            "values (?,?,'scheduled',?,?,?,?,1)",
+            (c["id"], c["account_id"], at.astimezone(timezone.utc).isoformat(), caption, next(iter(videos), "9x16"),
+             adapter_for(conn, c["account_id"])))
         conn.execute("update content set status='scheduled' where id=? and status='ready'", (c["id"],))
         made += cur.rowcount
     return made

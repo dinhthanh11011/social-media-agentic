@@ -31,11 +31,12 @@ public final class EngineClient: @unchecked Sendable {
     }
 
     func request<T: Decodable>(_ method: String, _ path: String, query: [String: String?] = [:],
-                               body: (any Encodable)? = nil) async throws -> T {
+                               body: (any Encodable)? = nil, timeout: TimeInterval = 60) async throws -> T {
         var comps = URLComponents(url: baseURL.appendingPathComponent(path), resolvingAgainstBaseURL: false)!
         let items = query.compactMap { k, v in v.map { URLQueryItem(name: k, value: $0) } }
         if !items.isEmpty { comps.queryItems = items }
         var req = URLRequest(url: comps.url!)
+        req.timeoutInterval = timeout
         req.httpMethod = method
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let body {
@@ -137,6 +138,16 @@ public final class EngineClient: @unchecked Sendable {
     }
 
     // secrets + terminals
+    // ---- platform connections ----
+    public func connection(account: Int) async throws -> Connection { try await request("GET", "/accounts/\(account)/connection") }
+    /// Opens the platform's sign-in in the browser and waits until the user has finished (up to five minutes).
+    public func connect(account: Int) async throws {
+        let _: EmptyBody = try await request("POST", "/accounts/\(account)/connection", timeout: 330)
+    }
+    public func disconnect(account: Int) async throws {
+        let _: EmptyBody = try await request("DELETE", "/accounts/\(account)/connection")
+    }
+
     // ---- review and calendar ----
     public func content(status: String? = nil, channelId: Int? = nil) async throws -> [ContentItem] {
         try await request("GET", "/content", query: ["status": status, "channel_id": channelId.map(String.init)])

@@ -22,7 +22,7 @@ class FolderAdapter:
     def __init__(self, root: Path | None = None):
         self.root = root or default_root()
 
-    async def check(self) -> AccountStatus:
+    async def check(self, account_id: int | None = None) -> AccountStatus:
         return AccountStatus(ok=True, message=str(self.root))
 
     async def publish(self, post: Post, files: dict[str, Path]) -> Published:

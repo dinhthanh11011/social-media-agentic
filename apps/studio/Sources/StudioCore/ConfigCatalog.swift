@@ -73,6 +73,7 @@ public enum ConfigCatalog {
         "engagement.human_delay_range": .init("Pause between actions", "Shortest and longest pause in seconds, such as 4, 25."),
         "publishing.adapter": .init("Post through", "How videos reach the platform."),
         "publishing.ai_label": .init("Label as AI-generated", "Always on. Platforms require this label."),
+        "publishing.youtube_privacy": .init("YouTube visibility", "Who can see a video right after the upload. Private until you trust the results."),
         "publishing.attach_products": .init("Attach products", "Add shop products to videos."),
         "publishing.warmup_days": .init("Warm-up", "Days a new account waits before its first post."),
         "publishing.max_shoppable_per_day": .init("Product videos per day", "Most videos with products in one day."),

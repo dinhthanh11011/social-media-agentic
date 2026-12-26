@@ -158,3 +158,11 @@ public enum Week {
         }
     }
 }
+
+public struct Connection: Decodable, Sendable, Equatable {
+    public let platform: String
+    public let supported: Bool
+    public let connected: Bool
+    public let ok: Bool?
+    public let message: String?
+}

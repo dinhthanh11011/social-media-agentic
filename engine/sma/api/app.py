@@ -43,7 +43,8 @@ class EngineState:
         state = cls(conn, bus, store, workflows, runner)
         from ..publish.folder import FolderAdapter
         from ..publish.service import PublishService
-        state.extra["publisher"] = PublishService(conn, bus, store, {"folder": FolderAdapter()})
+        from ..publish.youtube import YouTubeAdapter
+        state.extra["publisher"] = PublishService(conn, bus, store, {"folder": FolderAdapter(), "youtube": YouTubeAdapter()})
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)
@@ -359,9 +360,10 @@ def create_app(state: EngineState) -> FastAPI:
             sender.cancel()
             await asyncio.gather(sender, return_exceptions=True)
 
-    from .content import mount_content_routes, mount_post_routes
+    from .content import mount_connection_routes, mount_content_routes, mount_post_routes
     mount_content_routes(app, state, A)
     mount_post_routes(app, state, A)
+    mount_connection_routes(app, state, A)
 
     if state.terminals is not None:
         from ..agents.terminals import mount_terminal_routes
