@@ -17,8 +17,7 @@ case "${1:-status}" in
 <plist version="1.0"><dict>
   <key>Label</key><string>$LABEL</string>
   <key>ProgramArguments</key><array>
-    <string>$UV</string><string>run</string><string>--project</string><string>$ROOT/engine</string>
-    <string>sma</string><string>serve</string>
+    <string>/bin/bash</string><string>$ROOT/scripts/engine-boot.sh</string>
   </array>
   <key>WorkingDirectory</key><string>$ROOT/engine</string>
   <key>RunAtLoad</key><true/>

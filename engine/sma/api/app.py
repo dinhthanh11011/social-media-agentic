@@ -57,6 +57,13 @@ class EngineState:
         state.extra["notifier"] = Notifier(conn, store, [MacSender(), TelegramSender(store)])
         from ..insights.learn import LearnService, learner
         state.extra["learn"] = LearnService(conn, bus, store, learner(conn, store))
+        from ..improve.build import Builder, ClaudeEditor, run_tests
+        from ..improve.gitops import Repo
+        from ..improve.upgrade import UpgradeWatch
+        code = Repo(Path(__file__).resolve().parents[3])  # the repo this engine runs from
+        state.extra["repo"] = code
+        state.extra["builder"] = Builder(conn, bus, code, home, ClaudeEditor(store), run_tests)
+        state.extra["upgrade"] = UpgradeWatch(conn, bus, code, home)
         try:
             from ..agents.terminals import TerminalHub
             state.terminals = TerminalHub(bus)
