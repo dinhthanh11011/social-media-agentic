@@ -39,7 +39,7 @@ class Cadence(_G):
 
 class Budget(_G):
     monthly_cap_usd: float = Field(50.0, ge=0)
-    per_video_cap_usd: float = Field(1.0, ge=0)
+    per_video_cap_usd: float = Field(2.0, ge=0)
     on_exceed: Literal["pause", "downgrade_models"] = "pause"
 
 

@@ -7,7 +7,7 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
 | Giai đoạn | Kế hoạch chi tiết | Trạng thái |
 |---|---|---|
 | 1. Nền (engine + Studio khung) | [2026-12-25-phase1-foundation.md](2026-12-25-phase1-foundation.md) | xong 2026-12-25, trừ ô bootstrap trên máy sạch |
-| 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | xong 2026-12-26, trừ ô chi phí ≤ $1 (chờ người dùng quyết) |
+| 2. Dựng video | [2026-12-25-phase2-video-pipeline.md](2026-12-25-phase2-video-pipeline.md) | xong 2026-12-26 |
 | 3. Đăng bài | [2026-12-26-phase3-review-publish.md](2026-12-26-phase3-review-publish.md) | dựng xong; nghiệm thu thư mục đạt; còn: upload thật YouTube/TikTok (cần tài khoản của người dùng) |
 | 4. Tương tác + số liệu | viết sau khi xong GĐ 3 | — |
 | 5. Học + tự cải thiện | viết sau khi xong GĐ 4 | — |
@@ -54,7 +54,7 @@ Spec: [../specs/2026-12-25-social-media-agentic-design.md](../specs/2026-12-25-s
   - Bằng chứng (2026-12-26): không key nào vẫn ra video (tranh vẽ + ảnh). Pexels đã **ngừng cấp key mới** ("New API key issuance is currently paused"), nên ảnh stock lấy từ Openverse, Wikimedia Commons và NASA, không cần key, có ghi công: run 11 dùng "Photo: Phillip Pessar / CC BY 2.0". Pexels vẫn được dùng nếu sau này có key
 - [x] Đổi kênh sang `content.language=vi` → giọng, nguồn trend và kịch bản đều chuyển sang tiếng Việt, ra được 1 video
   - 2026-12-26: người dùng nghe: video en ổn, giọng vi chưa hay. So sánh 27 giọng (`docs/notes/spike-voice.md`), đổi sang VieNeu "Minh Đức" và nhịp 3,3 từ/giây; run 11 ra video vi mới (77 s, −16 LUFS, `docs/notes/phase2/run11-strip.jpg`)
-- [ ] Đo trên 3 video liên tiếp: thời gian trung bình ≤ 15 phút mỗi video, chi phí ghi nhận ≤ $1 mỗi video → **đạt thời gian, chưa đạt chi phí:** en 8,6 / 7,9 / 8,8 phút, $1,82 / $1,60 / $1,72 (hai video chạy cùng lúc); vi (giọng mới) 8,1 phút, $1,73. Trước khi có tranh vẽ là $1,01–1,29. Tranh vẽ tốn khoảng $0,75 mỗi video; đổi người vẽ sang Sonnet còn $1,35. **Chờ người dùng chọn:** nâng `per_video_cap_usd` lên khoảng $2 (giữ chất lượng) hay bỏ bớt tranh vẽ
+- [x] Đo trên 3 video liên tiếp: thời gian trung bình ≤ 15 phút mỗi video, chi phí ghi nhận ≤ $2 mỗi video (người dùng nâng từ $1 lên $2 ngày 2026-12-26; chỉnh được ở Settings → Budget → `per_video_cap_usd`) → **đạt:** en 8,6 / 7,9 / 8,8 phút, $1,82 / $1,60 / $1,72 (hai video chạy cùng lúc); vi (giọng mới) 8,1 phút, $1,73. Trước khi có tranh vẽ là $1,01–1,29. Tranh vẽ tốn khoảng $0,75 mỗi video; đổi người vẽ sang Sonnet còn $1,35.
 - [x] Chế độ `auto`: cảnh hook do agent viết riêng (bespoke), build và render được trong slot riêng
   - Bằng chứng (2026-12-26): run 12 (en, `bespoke`) chạy trọn: agent vẽ cảnh mở đầu, render 9:16 và 16:9, QC 6,5, `docs/notes/phase2/run12-strip.jpg`. Lần đầu render hỏng vì binary mất thư viện `libfframes_dylib` khi thư mục build bị xóa; đã sửa kèm test (`test_bespoke_binary_runs_after_its_build_folder_is_gone`). Với mức $1, chế độ `auto` vẫn bỏ qua bước này vì tranh vẽ đã tiêu hết ngân sách
 

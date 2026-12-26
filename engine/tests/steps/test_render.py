@@ -75,8 +75,9 @@ async def test_bespoke_is_off_by_default_and_minds_the_budget(make_ctx, conn):
     assert await bespoke.scenes_bespoke(make_ctx("scenes_bespoke", INPUTS)) == {}
     cfg = AppConfig()
     cfg.video.render_mode = "auto"
+    cfg.budget.per_video_cap_usd = 1.0
     ctx = make_ctx("scenes_bespoke", INPUTS, cfg)
-    await ctx.cost("claude", 0.6)
+    await ctx.cost("claude", 0.6)  # more than 40 % of the cap is gone: no bespoke hook
     project(ctx).write_json(project(ctx).scenes, BOARD["scenes"])
     assert await bespoke.scenes_bespoke(ctx) == {}
 
