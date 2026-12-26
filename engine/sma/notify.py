@@ -106,6 +106,9 @@ class Notifier:
             st, title = p.get("status"), p.get("title") or f"proposal {p.get('id')}"
             if st in ("pending", "ready"):
                 return self._once(("proposal", p.get("id")), st, "proposal_ready", f"New proposal to look at: {title}")
+            if st == "failed":
+                return self._once(("proposal", p.get("id")), st, "proposal_ready",
+                                  f"{title} could not be built; see Proposals")
             if st == "rolled_back":
                 return self._once(("proposal", p.get("id")), st, "upgrade_failed",
                                   f"{title} was rolled back: the engine did not start with it")

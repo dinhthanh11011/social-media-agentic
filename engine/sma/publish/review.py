@@ -2,6 +2,7 @@
 import logging
 from datetime import datetime, timedelta, timezone
 
+from ..improve import state
 from ..workflow.runner import InvalidTransition
 from .calendar import schedule_ready
 
@@ -25,8 +26,17 @@ def gate_of(conn, r) -> str | None:
     return g["step_id"] if g else None
 
 
+TIMEOUT_NOTE = "not reviewed within"
+
+
 async def approve(conn, runner, store, cid: int, now: datetime) -> None:
+    """A video skipped only because nobody reviewed it in time can still be approved: it is finished, caption and all."""
     r = _row(conn, cid)
+    if r["status"] == "rejected" and r["review_note"].startswith(TIMEOUT_NOTE):
+        conn.execute("update content set status='ready', review_note='' where id=? and status='rejected'", (cid,))
+        state.put(conn, f"produce_hold:{r['channel_id']}", "")  # the owner is back: making videos goes on
+        schedule_ready(conn, store, now)
+        return
     if r["status"] != "needs_review":
         raise InvalidTransition(f"this video is {r['status']}, not waiting for review")
     if step := gate_of(conn, r):
@@ -84,7 +94,7 @@ async def expire(conn, runner, store, now: datetime) -> list[int]:
             if a.review_timeout_action == "publish":
                 await approve(conn, runner, store, r["id"], now)
             else:
-                await reject(conn, runner, r["id"], f"not reviewed within {a.review_timeout_hours} h")
+                await reject(conn, runner, r["id"], f"{TIMEOUT_NOTE} {a.review_timeout_hours} h")
         except InvalidTransition as e:  # it changed meanwhile: the owner got there first
             log.info("content %s: %s", r["id"], e)
             continue

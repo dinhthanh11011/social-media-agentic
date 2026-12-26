@@ -169,3 +169,9 @@ async def test_notifier_tells_about_ready_and_rolled_back(conn, store):
     await n.handle("proposal.updated", {"id": 3, "title": "Faster captions", "status": "rolled_back"}, T0 + timedelta(minutes=20))
     await n.handle("proposal.created", {"id": 4, "title": "Idea", "status": "idea"}, T0 + timedelta(minutes=40))
     assert len(b.got) == 2 and "Faster captions" in b.got[0] and "rolled back" in b.got[1]
+
+
+def test_failed_build_is_told(conn, store):
+    n = Notifier(conn, store, [])
+    kind, line = n._meaning("proposal.updated", {"id": 5, "title": "Faster captions", "status": "failed"})
+    assert kind == "proposal_ready" and "could not be built" in line

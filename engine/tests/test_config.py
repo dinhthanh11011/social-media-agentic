@@ -83,3 +83,12 @@ def test_dict_leaf_override_merges(env):
     store.set("channel", 1, "video.voice.vi", "vi-VN-NamMinhNeural")
     v = store.resolve(channel_id=1).values.video.voice
     assert v["vi"] == "vi-VN-NamMinhNeural" and v["en"] == "en-US-AndrewNeural"
+
+
+def test_unknown_timezone_is_refused():
+    import pytest
+    from pydantic import ValidationError
+    from sma.config.schema import Cadence
+    with pytest.raises(ValidationError):
+        Cadence(timezone="Mars/Olympus")
+    assert Cadence(timezone="Asia/Ho_Chi_Minh").timezone == "Asia/Ho_Chi_Minh"

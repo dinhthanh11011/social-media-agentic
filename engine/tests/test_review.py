@@ -85,3 +85,21 @@ async def test_expire_survives_one_broken_video(state, monkeypatch):
         return await real(conn, runner, cid, reason)
     monkeypatch.setattr(review, "reject", flaky)
     assert await review.expire(state.conn, state.runner, state.store, NOW) == [b]
+
+
+async def test_a_video_skipped_by_the_timeout_can_still_be_approved(state):
+    from sma.improve import state as kv
+    cid, _ = await waiting(state, 25)
+    await review.expire(state.conn, state.runner, state.store, NOW)
+    ch = state.conn.execute("select channel_id from content where id=?", (cid,)).fetchone()[0]
+    kv.put(state.conn, f"produce_hold:{ch}", "2026-01-01 00:00:00")
+    await review.approve(state.conn, state.runner, state.store, cid, NOW)
+    assert state.conn.execute("select status from content where id=?", (cid,)).fetchone()["status"] == "scheduled"
+    assert not kv.get(state.conn, f"produce_hold:{ch}")  # the owner is back: production goes on
+
+
+async def test_a_video_rejected_by_hand_stays_rejected(state):
+    cid, _ = await waiting(state, 1)
+    await review.reject(state.conn, state.runner, cid, "off topic")
+    with pytest.raises(review.InvalidTransition):
+        await review.approve(state.conn, state.runner, state.store, cid, NOW)
