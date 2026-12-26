@@ -36,7 +36,8 @@ def post(**k) -> Post:
 class Google:
     """A fake of the parts of Google's API the adapter uses."""
 
-    def __init__(self, drop_after: int | None = None, upload_error: tuple[int, str] | None = None):
+    def __init__(self, drop_after: int | None = None, upload_error: tuple[int, str] | None = None, expire_once: bool = False):
+        self.expire_once = expire_once
         self.received = bytearray()
         self.calls: list[httpx.Request] = []
         self.metadata: dict | None = None
@@ -60,6 +61,9 @@ class Google:
             return httpx.Response(200, headers={"Location": SESSION})
         if req.method == "PUT" and str(req.url) == SESSION:
             rng = req.headers.get("Content-Range", "")
+            if self.expire_once and len(self.received) > 0:
+                self.expire_once = False  # the access token ran out in the middle of the upload
+                return httpx.Response(401, json={"error": {"code": 401, "message": "Invalid Credentials"}})
             if rng.startswith("bytes */"):
                 h = {"Range": f"bytes=0-{len(self.received) - 1}"} if self.received else {}
                 return httpx.Response(308, headers=h)
@@ -174,8 +178,8 @@ async def test_sign_in_rejects_a_wrong_state():
         async with httpx.AsyncClient() as h:
             await h.get(httpx.URL(url).params["redirect_uri"], params={"code": "C", "state": "forged"})
 
-    with pytest.raises(RuntimeError, match="state"):
-        await youtube.sign_in(7, browser, transport=httpx.MockTransport(lambda r: httpx.Response(500)), timeout=5)
+    with pytest.raises(TimeoutError):  # a forged answer is ignored; only the real one would end the wait
+        await youtube.sign_in(7, browser, transport=httpx.MockTransport(lambda r: httpx.Response(500)), timeout=0.5)
     assert secrets.get_account_token(7) is None
 
 
@@ -195,6 +199,9 @@ class LostAnswer(Google):
     def __call__(self, req):
         if req.method == "PUT" and str(req.url) == SESSION:
             rng = req.headers.get("Content-Range", "")
+            if self.expire_once and len(self.received) > 0:
+                self.expire_once = False  # the access token ran out in the middle of the upload
+                return httpx.Response(401, json={"error": {"code": 401, "message": "Invalid Credentials"}})
             if rng.startswith("bytes */"):
                 self.queries += 1
                 if self.queries <= self.lost:
@@ -285,3 +292,10 @@ async def test_a_login_without_the_channel_permission_asks_to_sign_in_again(conn
     a = youtube.YouTubeAdapter(transport=httpx.MockTransport(Channel(refuse=True)))
     with pytest.raises(NeedsHuman, match="sign in again"):
         await a.set_branding(7, description="d")
+
+
+async def test_a_token_that_runs_out_mid_upload_is_renewed_once(connected, clip):
+    g = Google(expire_once=True)
+    res = await adapter(g).publish(post(), {"9x16": clip})
+    assert res.id == "vid123" and bytes(g.received) == clip.read_bytes() and g.refreshes == 1
+    assert g.calls[-1].headers["Authorization"] == "Bearer a2"

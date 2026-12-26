@@ -256,3 +256,44 @@ def test_sign_in_opens_the_chosen_browser():
     assert Publishing().sign_in_browser == ""
     with pytest.raises(pydantic.ValidationError):
         Publishing(sign_in_browser="Brave; rm -rf ~")
+
+
+async def test_an_edited_caption_reaches_posts_waiting_for_a_person(client, state):
+    cid, pid = scheduled(state)
+    state.conn.execute("update post set status='needs_human' where id=?", (pid,))
+    await client.patch(f"/content/{cid}", json={"caption": "New words."})
+    assert state.conn.execute("select caption from post where id=?", (pid,)).fetchone()[0].startswith("New words.")
+    state.conn.execute("update content set status='published' where id=?", (cid,))
+    assert (await client.patch(f"/content/{cid}", json={"caption": "Too late."})).status_code == 409
+
+
+async def test_post_now_answers_before_the_upload_ends(client, state):
+    import time
+    cid, pid = scheduled(state)
+
+    class Slow:
+        key, formats = "fake", ["9x16"]
+
+        async def publish(self, post, files):
+            await asyncio.sleep(1.5)
+            raise RuntimeError("never mind")
+
+    v = paths.home() / "clip.mp4"
+    v.write_bytes(b"video")
+    state.conn.execute("update content set videos_json=? where id=?", (json.dumps({"9x16": str(v)}), cid))
+    svc = state.extra["publisher"]
+    svc.adapters["fake"] = Slow()
+    state.conn.execute("update post set adapter='fake' where id=?", (pid,))
+    t = time.monotonic()
+    r = await client.post(f"/posts/{pid}/now")
+    assert r.status_code == 200 and time.monotonic() - t < 1
+
+
+async def test_the_posts_range_takes_z_times(client, state):
+    from datetime import datetime, timedelta, timezone
+    cid, pid = scheduled(state)
+    at = datetime.fromisoformat(state.conn.execute("select scheduled_at from post where id=?", (pid,)).fetchone()[0])
+    z = lambda d: d.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    got = (await client.get("/posts", params={"start": z(at - timedelta(minutes=1)), "end": z(at + timedelta(minutes=1))})).json()
+    assert [p["id"] for p in got] == [pid]
+    assert (await client.get("/posts", params={"start": "soon"})).status_code == 422

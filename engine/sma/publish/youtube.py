@@ -79,12 +79,12 @@ class YouTubeAdapter:
     def _http(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=self.transport, timeout=httpx.Timeout(60, connect=15))
 
-    async def _access(self, http: httpx.AsyncClient, account_id: int) -> str:
+    async def _access(self, http: httpx.AsyncClient, account_id: int, renew: bool = False) -> str:
         raw = secrets.get_account_token(account_id)
         if not raw:
             raise NeedsHuman("this account is not connected to YouTube: sign in from Settings")
         tok = json.loads(raw)
-        if tok.get("access_token") and tok.get("expires_at", 0) > time.time() + 60:
+        if not renew and tok.get("access_token") and tok.get("expires_at", 0) > time.time() + 60:
             return tok["access_token"]
         c = client()
         r = await http.post(TOKEN, data={"client_id": c["client_id"], "client_secret": c.get("client_secret", ""),
@@ -125,7 +125,8 @@ class YouTubeAdapter:
             self._raise(r)
             session = r.headers["Location"]
             try:
-                return await self._send(http, auth, session, path, total, post.format)
+                return await self._send(http, auth, session, path, total, post.format,
+                                        renew=lambda: self._access(http, post.account_id, renew=True))
             except (RetryLater, NeedsHuman):
                 raise
             except Exception as e:  # noqa: BLE001 - Google holds part or all of the video: a new upload may make two
@@ -143,8 +144,9 @@ class YouTubeAdapter:
             await asyncio.sleep(self.backoff * 2 ** (tries - 1))
         raise RuntimeError("Google did not say how much of the upload it holds")
 
-    async def _send(self, http: httpx.AsyncClient, auth: dict, session: str, path: Path, total: int, fmt: str) -> Published:
-        done, tries = 0, 0
+    async def _send(self, http: httpx.AsyncClient, auth: dict, session: str, path: Path, total: int, fmt: str,
+                    renew=None) -> Published:
+        done, tries, renewed = 0, 0, False
         with path.open("rb") as f:
             while True:
                 try:
@@ -159,6 +161,10 @@ class YouTubeAdapter:
                     if tries > 6:
                         raise RuntimeError("the upload kept breaking off") from None
                     await asyncio.sleep(self.backoff * 2 ** (tries - 1))
+                    r = await self._status(http, auth, session, total)
+                if r.status_code == 401 and renew and not renewed:  # the hour-long access token ran out mid-upload
+                    renewed = True
+                    auth = {"Authorization": f"Bearer {await renew()}"}
                     r = await self._status(http, auth, session, total)
                 if r.status_code in (200, 201):
                     vid = r.json()["id"]

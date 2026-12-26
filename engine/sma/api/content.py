@@ -1,4 +1,5 @@
 """Review routes: /content (what a run made) and /posts (where and when it goes out)."""
+import asyncio
 import json
 from datetime import datetime, timezone
 from typing import Literal
@@ -80,7 +81,8 @@ def mount_content_routes(app: FastAPI, state, A) -> None:
 
     @app.patch("/content/{cid}", dependencies=A)
     async def patch(cid: int, b: ContentPatch):
-        get(cid)
+        if get(cid)["status"] == "published":
+            raise InvalidTransition("this video is already out; edit it on the platform")
         sets = {k: v for k, v in (("caption", b.caption), ("title", b.title)) if v is not None}
         if b.hashtags is not None:
             sets["hashtags_json"] = json.dumps(b.hashtags, ensure_ascii=False)
@@ -88,7 +90,8 @@ def mount_content_routes(app: FastAPI, state, A) -> None:
             conn.execute(f"update content set {', '.join(f'{k}=?' for k in sets)} where id=?", (*sets.values(), cid))
             # Posts not yet out take the new text too.
             d = content_dict(get(cid))
-            conn.execute("update post set caption=? where content_id=? and status='scheduled'", (d["post_text"], cid))
+            conn.execute("update post set caption=? where content_id=? and status in ('scheduled','failed','needs_human')",
+                         (d["post_text"], cid))
         return changed(cid)
 
     @app.post("/content/{cid}/approve", dependencies=A)
@@ -151,6 +154,9 @@ class ResolveIn(BaseModel):
     url: str = ""
 
 
+BACKGROUND: set[asyncio.Task] = set()  # held so a running "post now" is not garbage-collected
+
+
 def mount_post_routes(app: FastAPI, state, A) -> None:
     conn = state.conn
     POST_SELECT = ("select p.*, c.title, c.channel_id, c.videos_json from post p join content c on c.id=p.content_id")
@@ -168,10 +174,14 @@ def mount_post_routes(app: FastAPI, state, A) -> None:
         state.bus.publish("post.updated", {k: d[k] for k in ("id", "content_id", "status", "scheduled_at", "url", "error")})
         return d
 
+    def utc(t: datetime | None) -> str | None:
+        """Times are stored as UTC isoformat (+00:00): a range given with Z or another offset is compared the same way."""
+        return (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).astimezone(timezone.utc).isoformat() if t else None
+
     @app.get("/posts", dependencies=A)
-    async def posts(status: str | None = None, start: str | None = None, end: str | None = None):
+    async def posts(status: str | None = None, start: datetime | None = None, end: datetime | None = None):
         q, args = POST_SELECT + " where 1=1", []
-        for cond, v in (("p.status=?", status), ("p.scheduled_at>=?", start), ("p.scheduled_at<?", end)):
+        for cond, v in (("p.status=?", status), ("p.scheduled_at>=?", utc(start)), ("p.scheduled_at<?", utc(end))):
             if v:
                 q, args = f"{q} and {cond}", [*args, v]
         out = []
@@ -197,7 +207,11 @@ def mount_post_routes(app: FastAPI, state, A) -> None:
         conn.execute("update post set status='scheduled', error=null, scheduled_at=? where id=?",
                      (datetime.now(timezone.utc).isoformat(), pid))
         if svc := state.extra.get("publisher"):
-            await svc.tick(datetime.now(timezone.utc))
+            # The upload can take minutes: it goes on in the background and its progress arrives as post events.
+            task = asyncio.create_task(svc.tick(datetime.now(timezone.utc)))
+            BACKGROUND.add(task)
+            task.add_done_callback(BACKGROUND.discard)
+            await asyncio.sleep(0)  # let it claim the post, so the answer shows `publishing`
         return changed(pid)
 
     @app.post("/posts/{pid}/cancel", dependencies=A)

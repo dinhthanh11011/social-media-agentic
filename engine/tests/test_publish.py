@@ -218,3 +218,26 @@ async def test_the_youtube_title_reaches_the_adapter(world):
     f.publish = spy
     await service(conn, f).tick(NOW)
     assert seen[0].youtube_title == "Why is ice slippery? Not what you think" and seen[0].title == "Why is ice slippery?"
+
+
+async def test_an_empty_video_file_asks_a_person(world):
+    conn, cid, pid = world
+    v = json.loads(conn.execute("select videos_json from content where id=?", (cid,)).fetchone()[0])["9x16"]
+    Path(v).write_bytes(b"")
+    a = FakeAdapter()
+    await service(conn, a).tick(NOW)
+    r = post(conn, pid)
+    assert a.calls == [] and r["status"] == "needs_human" and "empty" in r["error"]
+
+
+async def test_the_folder_post_survives_a_video_ffmpeg_cannot_read(world, tmp_path):
+    conn, cid, pid = world
+    bad = tmp_path / "bad.mp4"
+    bad.write_bytes(b"not a video")
+    conn.execute("update content set videos_json=? where id=?", (json.dumps({"9x16": str(bad)}), cid))
+    conn.execute("update post set adapter='folder' where id=?", (pid,))
+    s = PublishService(conn, EventBus(conn), ConfigStore(conn), {"folder": FolderAdapter(tmp_path / "Movies")})
+    await s.tick(NOW)
+    r = post(conn, pid)
+    d = Path(r["url"].removeprefix("file://"))
+    assert r["status"] == "published" and (d / "post.txt").exists() and not (d / "cover.jpg").exists()
