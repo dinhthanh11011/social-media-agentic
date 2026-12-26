@@ -139,3 +139,17 @@ async def test_comments_are_read_now_and_then(world):
     await s.tick(T0)
     await s.tick(T0 + timedelta(minutes=10))
     assert p.fetches == 1
+
+
+async def test_a_broken_platform_waits_instead_of_asking_every_tick(world):
+    class Broken(Platform):
+        async def fetch_comments(self, account_id, ids, since):
+            self.fetches += 1
+            raise RuntimeError("YouTube answered 500")
+
+    conn, store, _, _ = world
+    p = Broken()
+    s = EngageService(conn, EventBus(conn), store, {"youtube": p}, Drafter(), fetch_every=timedelta(minutes=30))
+    await s.tick(T0)  # does not raise
+    await s.tick(T0 + timedelta(seconds=15))
+    assert p.fetches == 1

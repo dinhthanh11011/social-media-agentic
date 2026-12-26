@@ -134,3 +134,12 @@ async def test_the_account_id_on_the_platform_is_kept(world):
 
     await service(conn, WithId()).tick(T0 + timedelta(hours=2))
     assert conn.execute("select platform_user_id from account where id=?", (a,)).fetchone()[0] == "UCwhy"
+
+
+async def test_a_failing_read_is_not_repeated_every_tick(world):
+    conn, _, _ = world
+    r = Reader(fail=RuntimeError("YouTube answered 500"))
+    s = service(conn, r)
+    await s.tick(T0 + timedelta(hours=2))
+    await s.tick(T0 + timedelta(hours=2, seconds=15))
+    assert len(r.post_calls) == 1

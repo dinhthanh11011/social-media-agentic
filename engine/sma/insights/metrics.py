@@ -40,8 +40,10 @@ class MetricsService:
             self.skip_until[account_id] = now + timedelta(hours=1)  # not again every tick until a person signs in
         except NeedsHuman as e:
             log.info("metrics for account %s: %s", account_id, e)
-        except Exception:  # noqa: BLE001 - one platform's trouble must not stop the others
-            log.exception("metrics for account %s", account_id)
+            self.skip_until[account_id] = now + timedelta(hours=1)
+        except Exception as e:  # noqa: BLE001 - one platform's trouble must not stop the others, nor repeat every tick
+            log.warning("metrics for account %s: %s: %s", account_id, type(e).__name__, str(e)[:300])
+            self.skip_until[account_id] = now + timedelta(minutes=15)
         return None
 
     async def tick(self, now: datetime) -> None:

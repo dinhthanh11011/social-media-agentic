@@ -406,3 +406,14 @@ async def test_youtube_reply_sent(connected):
 async def test_the_channel_id_comes_with_its_figures(connected):
     a = await youtube.YouTubeAdapter(transport=httpx.MockTransport(Stats(analytics=False))).account_metrics(7)
     assert a.user_id == "UC1"
+
+
+async def test_a_video_with_comments_off_is_skipped(connected):
+    def api(req: httpx.Request) -> httpx.Response:
+        if req.url.params["videoId"] == "private1":
+            return httpx.Response(403, json={"error": {"code": 403, "errors": [{"reason": "commentsDisabled"}],
+                                                       "message": "The video has disabled comments."}})
+        return httpx.Response(200, json={"items": [thread("c9", "Hi", "Bo", "2027-03-01T10:00:00Z", video="v2")]})
+
+    got = await youtube.YouTubeAdapter(transport=httpx.MockTransport(api)).fetch_comments(7, ["private1", "v2"], since=None)
+    assert [c.platform_comment_id for c in got] == ["c9"]

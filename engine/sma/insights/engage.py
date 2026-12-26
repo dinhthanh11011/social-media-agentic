@@ -69,11 +69,14 @@ class EngageService:
                 except NeedsHuman as e:
                     log.info("comments of account %s: %s", account_id, e)
                     self.skip_until[account_id] = now + timedelta(hours=1)
+                except Exception as e:  # noqa: BLE001 - one platform's trouble waits; it neither stops the others nor repeats every tick
+                    log.warning("comments of account %s: %s: %s", account_id, type(e).__name__, str(e)[:300])
+                    self.skip_until[account_id] = now + max(self.fetch_every, timedelta(minutes=5))
 
     async def _account(self, adapter, account_id: int, channel_id: int, cfg, now: datetime) -> None:
         if now - self.last_fetch.get(account_id, datetime.min.replace(tzinfo=timezone.utc)) >= self.fetch_every:
+            self.last_fetch[account_id] = now  # taken before the read: a failing read is not repeated every tick
             await self._fetch(adapter, account_id, now)
-            self.last_fetch[account_id] = now
         left = self._left_today(account_id, cfg, now)
         await self._draft(account_id, channel_id, cfg, now, left)
         await self._send(adapter, account_id, cfg, now)

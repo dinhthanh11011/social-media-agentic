@@ -120,7 +120,7 @@ async def test_login_and_drafts_and_budget(conn, store):
     await n.handle("account.updated", {"id": a}, T0)
     await n.handle("comment.drafted", {"id": 3, "account_id": a}, T0)
     await n.handle("run.updated", {"run_id": 9, "status": "blocked_budget"}, T0)
-    assert len(b.got) == 3 and "Why?" in b.got[0] and "sign in" in b.got[0]
+    assert len(b.got) == 3 and "YouTube account Why?" in b.got[0] and "sign in" in b.got[0]
 
 
 async def test_test_message_route(conn):

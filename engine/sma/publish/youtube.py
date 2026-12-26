@@ -62,6 +62,10 @@ async def exchange(http: httpx.AsyncClient, code: str, verifier: str, redirect_u
     return {"refresh_token": d["refresh_token"], "access_token": d["access_token"], "expires_at": time.time() + d["expires_in"]}
 
 
+class CommentsOff(Exception):
+    """The video does not take comments (private, or turned off)."""
+
+
 def _when(s: str) -> datetime:
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
 
@@ -201,6 +205,8 @@ class YouTubeAdapter:
             self.quota.add(account_id, 1)
         if r.status_code == 403 and "insufficient" in r.text.lower():
             raise NeedsScope("this YouTube login does not allow reading statistics and comments: sign in again from Settings")
+        if r.status_code == 403 and "commentsDisabled" in r.text:
+            raise CommentsOff()
         self._raise(r)
         return r.json()
 
@@ -253,8 +259,11 @@ class YouTubeAdapter:
         async with self._http() as http:
             auth = {"Authorization": f"Bearer {await self._access(http, account_id)}"}
             for vid in platform_post_ids:
-                d = await self._read(http, account_id, auth, "commentThreads",
-                                     {"part": "snippet", "videoId": vid, "order": "time", "maxResults": 50, "textFormat": "plainText"})
+                try:
+                    d = await self._read(http, account_id, auth, "commentThreads",
+                                         {"part": "snippet", "videoId": vid, "order": "time", "maxResults": 50, "textFormat": "plainText"})
+                except CommentsOff:
+                    continue  # a private video, or comments turned off: nothing to answer
                 for t in d.get("items", []):
                     top = t["snippet"]["topLevelComment"]
                     sn = top["snippet"]

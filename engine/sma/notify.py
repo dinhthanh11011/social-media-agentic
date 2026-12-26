@@ -92,10 +92,12 @@ class Notifier:
         if type == "budget.blocked":
             return "budget_blocked", f"The monthly budget stopped {p.get('what') or 'work'}"
         if type == "account.updated":
-            r = self.conn.execute("select handle, display_name, health from account where id=?", (p.get("id"),)).fetchone()
+            r = self.conn.execute("select a.handle, a.display_name, a.health, pl.name platform from account a "
+                                  "join platform pl on pl.id=a.platform_id where a.id=?", (p.get("id"),)).fetchone()
             if r and r["health"] in ("login_expired", "needs_scope"):
+                why = "a new permission is needed" if r["health"] == "needs_scope" else "the login expired"
                 return self._once(("account", p.get("id")), r["health"], "login_expired",
-                                  f"{r['display_name'] or r['handle']}: sign in again from Settings")
+                                  f"{r['platform']} account {r['display_name'] or r['handle']}: {why}; sign in again from Settings")
             self.told.pop(("account", p.get("id")), None)
             return None
         if type == "comment.drafted":
