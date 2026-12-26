@@ -85,7 +85,7 @@ def next_reset(now: datetime | None = None) -> datetime:
 
 class YouTubeAdapter:
     key = "youtube"
-    formats = ["9x16", "16x9"]  # vertical and up to three minutes: a Short
+    formats = ["16x9", "9x16"]  # a wide video first; vertical (up to three minutes) becomes a Short
 
     def __init__(self, privacy: str = "private", transport: httpx.AsyncBaseTransport | None = None,
                  chunk: int = 8 * 1024 * 1024, backoff: float = 2.0, quota=None):

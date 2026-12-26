@@ -435,3 +435,8 @@ async def test_a_youtube_login_without_comment_permission_is_not_ok(connected):
                                              "scope": "https://www.googleapis.com/auth/youtube.upload"}))
     s = await youtube.YouTubeAdapter().check(7)
     assert s.ok is False and "sign in again" in s.message.lower()
+
+
+def test_youtube_prefers_a_wide_video():
+    from sma.publish.youtube import YouTubeAdapter
+    assert YouTubeAdapter.formats[0] == "16x9" and "9x16" in YouTubeAdapter.formats

@@ -127,3 +127,19 @@ def test_one_video_gets_a_post_on_every_account_of_its_channel(conn):
     assert [r["account_id"] for r in rows] == [a, b] and {r["caption"] for r in rows} == {"Body\nMusic: M"}
     assert conn.execute("select status from content where id=?", (cid,)).fetchone()["status"] == "scheduled"
     assert schedule_ready(conn, ConfigStore(conn), ny(2027, 3, 1, 8, 0)) == 0
+
+
+def test_each_post_names_the_shape_its_platform_prefers(conn):
+    import json
+    from sma.config.store import ConfigStore
+    from sma.publish.calendar import schedule_ready
+    tt = conn.execute("insert into platform(key, name) values ('tiktok','TikTok')").lastrowid
+    yt = conn.execute("insert into platform(key, name) values ('youtube','YouTube')").lastrowid
+    a = conn.execute("insert into account(platform_id, handle) values (?, 'why')", (tt,)).lastrowid
+    b = conn.execute("insert into account(platform_id, handle) values (?, 'UC1')", (yt,)).lastrowid
+    ch = conn.execute("insert into channel(account_id, name, also_post_to_json) values (?, 'Why?', ?)", (a, json.dumps([b]))).lastrowid
+    conn.execute("insert into content(channel_id, title, caption, videos_json, status) values (?,?,?,?,'ready')",
+                 (ch, "t", "Body", json.dumps({"9x16": "/v.mp4", "16x9": "/v-16x9.mp4"})))
+    schedule_ready(conn, ConfigStore(conn), ny(2027, 3, 1, 8, 0))
+    got = dict(conn.execute("select account_id, format from post").fetchall())
+    assert got == {a: "9x16", b: "16x9"}

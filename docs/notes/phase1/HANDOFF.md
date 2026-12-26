@@ -27,6 +27,8 @@ deferred-minor fixes (a22a4ac). Phase 4 is on branch `phase4-engage-metrics` (NO
 - Phase 4 (`docs/superpowers/plans/2026-12-26-phase4-engage-metrics.md`, ledger `.superpowers/sdd/2026-12-26-phase4-engage-metrics/`):
   Tasks 1–5 complete, final review fixed. Live engine runs the branch (DB user_version 6, backups app.db.before-0005/0006).
   `autonomy.engage_mode` was set to `review` globally on the live engine (no reply goes out without the user).
+  PR #4 merged 2026-12-26 (ac1c831). Phase 4 items all verified live (reply sent, Telegram test sent); waiting on user acceptance, then Phase 5 plan.
+  Branch youtube-wide: YouTube prefers 16:9, render adds each platform's shape. Test video 5izWoU2apVg set to unlisted so comments can be tried.
   TikTok reconnected 2026-12-26 with the reading scopes (followers read). Waiting on the user:
   (2) a real comment to answer: test video is private (comments off) — needs an unlisted/public video and a comment;
   (3) Telegram: bot via BotFather, token in Settings → API keys, chat id in Notifications, then Send test.
