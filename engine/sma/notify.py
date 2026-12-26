@@ -102,6 +102,14 @@ class Notifier:
                                   f"{r['platform']} account {r['display_name'] or r['handle']}: {why}; sign in again from Settings")
             self.told.pop(("account", p.get("id")), None)
             return None
+        if type in ("proposal.created", "proposal.updated"):
+            st, title = p.get("status"), p.get("title") or f"proposal {p.get('id')}"
+            if st in ("pending", "ready"):
+                return self._once(("proposal", p.get("id")), st, "proposal_ready", f"New proposal to look at: {title}")
+            if st == "rolled_back":
+                return self._once(("proposal", p.get("id")), st, "upgrade_failed",
+                                  f"{title} was rolled back: the engine did not start with it")
+            return None
         if type == "comment.drafted":
             return "comment_drafted", "A reply waits for you in the Inbox"
         return None

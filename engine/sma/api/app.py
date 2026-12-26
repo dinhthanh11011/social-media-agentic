@@ -61,7 +61,7 @@ class EngineState:
         from ..improve.gitops import Repo
         from ..improve.upgrade import UpgradeWatch
         code = Repo(Path(__file__).resolve().parents[3])  # the repo this engine runs from
-        state.extra["repo"] = code
+        state.extra["repo"], state.extra["home"] = code, home
         state.extra["builder"] = Builder(conn, bus, code, home, ClaudeEditor(store), run_tests)
         state.extra["upgrade"] = UpgradeWatch(conn, bus, code, home)
         from ..improve.scout import ScoutService, searcher
@@ -387,6 +387,8 @@ def create_app(state: EngineState) -> FastAPI:
     mount_connection_routes(app, state, A)
     from .insights import mount_insight_routes
     mount_insight_routes(app, state, A)
+    from .improve import mount_improve_routes
+    mount_improve_routes(app, state, A)
 
     @app.post("/notifications/test", dependencies=A)
     async def notification_test():

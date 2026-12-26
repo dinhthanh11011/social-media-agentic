@@ -159,3 +159,13 @@ async def test_budget_stops_are_told_once_and_pending_stays_small(conn, store):
 def test_httpx_never_logs_request_urls():
     import sma.notify  # noqa: F401
     assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+
+
+async def test_notifier_tells_about_ready_and_rolled_back(conn, store):
+    b = Box()
+    n = notifier(conn, store, b)
+    await n.handle("proposal.updated", {"id": 3, "title": "Faster captions", "status": "ready"}, T0)
+    await n.handle("proposal.updated", {"id": 3, "title": "Faster captions", "status": "applying"}, T0)
+    await n.handle("proposal.updated", {"id": 3, "title": "Faster captions", "status": "rolled_back"}, T0 + timedelta(minutes=20))
+    await n.handle("proposal.created", {"id": 4, "title": "Idea", "status": "idea"}, T0 + timedelta(minutes=40))
+    assert len(b.got) == 2 and "Faster captions" in b.got[0] and "rolled back" in b.got[1]
